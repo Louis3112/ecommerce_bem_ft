@@ -8,6 +8,52 @@ import {
 } from '@opentelemetry/sdk-logs';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 
+if (process.env.OTEL_ENABLED === 'true') {
+  startInstrumentation();
+}
+
+function startInstrumentation(): void {
+  // Imported first via --import (see Dockerfile CMD), so the SDK patches
+  // express/http/pg BEFORE any of them are loaded. Importing this from
+  // main.ts is too late: the modules are already loaded and the hooks never
+  // attach. Reference: https://github.com/oven-sh/bun/issues/3775
+  const otlpHeaders = otlpHeadersFromEnv();
+
+  const logExporter = new OTLPLogExporter({
+    url:
+      process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ??
+      'http://localhost:4318/v1/logs',
+    headers: otlpHeaders,
+  });
+  const loggerProvider = new LoggerProvider({
+    processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
+  });
+
+  logs.setGlobalLoggerProvider(loggerProvider);
+
+  const sdk = new NodeSDK({
+    serviceName: 'ft-unesa-store',
+    traceExporter: new OTLPTraceExporter({
+      url:
+        process.env.OTEL_EXPORTER_OTLP_ENDPOINT ??
+        'http://localhost:4318/v1/traces',
+      headers: otlpHeaders,
+    }),
+    instrumentations: [getNodeAutoInstrumentations()],
+  });
+
+  sdk.start();
+
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, () => {
+      sdk
+        .shutdown()
+        .catch(() => undefined)
+        .finally(() => process.kill(process.pid, signal));
+    });
+  }
+}
+
 function otlpHeadersFromEnv(): Record<string, string> | undefined {
   const raw = process.env.OTEL_EXPORTER_OTLP_HEADERS;
   if (!raw) {
@@ -22,34 +68,3 @@ function otlpHeadersFromEnv(): Record<string, string> | undefined {
   }
   return headers;
 }
-
-// Preloaded with `bun --preload` (see package.json observe scripts), so the
-// SDK patches express/http/pg BEFORE any of them are imported. Importing
-// tracing.js from main.ts is too late: the modules are already loaded and
-// the hooks never attach. Reference: https://github.com/oven-sh/bun/issues/3775
-const otlpHeaders = otlpHeadersFromEnv();
-
-const logExporter = new OTLPLogExporter({
-  url:
-    process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ??
-    'http://localhost:4318/v1/logs',
-  headers: otlpHeaders,
-});
-const loggerProvider = new LoggerProvider({
-  processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
-});
-
-logs.setGlobalLoggerProvider(loggerProvider);
-
-const sdk = new NodeSDK({
-  serviceName: 'ft-unesa-store',
-  traceExporter: new OTLPTraceExporter({
-    url:
-      process.env.OTEL_EXPORTER_OTLP_ENDPOINT ??
-      'http://localhost:4318/v1/traces',
-    headers: otlpHeaders,
-  }),
-  instrumentations: [getNodeAutoInstrumentations()],
-});
-
-sdk.start();
