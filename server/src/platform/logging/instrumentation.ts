@@ -1,12 +1,12 @@
 import { logs } from '@opentelemetry/api-logs';
-import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { NodeSDK } from '@opentelemetry/sdk-node';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import {
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
+import { NodeSDK } from '@opentelemetry/sdk-node';
 
 function otlpHeadersFromEnv(): Record<string, string> | undefined {
   const raw = process.env.OTEL_EXPORTER_OTLP_HEADERS;
@@ -38,6 +38,7 @@ const logExporter = new OTLPLogExporter({
 const loggerProvider = new LoggerProvider({
   processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
 });
+
 logs.setGlobalLoggerProvider(loggerProvider);
 
 const sdk = new NodeSDK({
