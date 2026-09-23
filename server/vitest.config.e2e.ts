@@ -1,24 +1,21 @@
 import { defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
+const TEST_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ??
+  'postgres://fp_manpro:fp_manpro@localhost:5432/fp_manpro_test';
+
 export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
-    // The files share one test database and truncate it between tests, so they
-    // must not run at the same time.
     fileParallelism: false,
-    // Creates and migrates the test database once, before any spec loads.
     globalSetup: ['./test/global-setup.ts'],
-    // ConfigModule.forRoot() validates the environment while AppModule is being
-    // imported, so these must be set before the spec file is evaluated. The e2e
-    // suite talks to its own database, never to the one the dev server uses.
     env: {
       NODE_ENV: 'test',
-      DATABASE_URL:
-        'postgres://fp_manpro:fp_manpro@localhost:5432/fp_manpro_test',
+      DATABASE_URL: TEST_DATABASE_URL,
       JWT_ACCESS_SECRET: 'e2e-access-secret-that-is-long-enough-for-validation',
       PAYMENT_BANK_NAME: 'BCA',
       PAYMENT_ACCOUNT_NUMBER: '1234567890',

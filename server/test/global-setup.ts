@@ -2,13 +2,8 @@ import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { Pool } from 'pg';
 
-/**
- * Runs once before the e2e suite: creates the test database if it is missing and
- * applies every migration to it. Keeping the suite on its own database is what
- * lets a test truncate tables without touching the data the dev server uses.
- */
-const TEST_DATABASE_URL =
-  process.env.DATABASE_URL ??
+export const TEST_DATABASE_URL =
+  process.env.E2E_DATABASE_URL ??
   'postgres://fp_manpro:fp_manpro@localhost:5432/fp_manpro_test';
 
 export default async function setup(): Promise<void> {
@@ -38,7 +33,6 @@ export default async function setup(): Promise<void> {
     await pool.end();
   }
 
-  // Uploads written by a previous run would otherwise pile up in the working tree.
   rmSync('.tmp/uploads-e2e', { recursive: true, force: true });
 
   execSync('bunx drizzle-kit migrate', {

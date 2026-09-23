@@ -3,6 +3,9 @@ name: nestjs-doctor
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'server/**'
+      - '.github/workflows/**'
 
 # A new push supersedes the review of the old one; no stacking comments.
 concurrency:

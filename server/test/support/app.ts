@@ -29,14 +29,8 @@ export interface TestApp {
   server: () => HttpServer;
 }
 
-/**
- * Filled in by `createTestApp()` during `beforeAll`. It is a mutable object
- * rather than a return value so a spec file can build its request helpers once at
- * module scope, while the app itself is only created when the suite starts.
- */
 export const testApp = {} as TestApp;
 
-/** Boots the real AppModule with `configureApp`, so an e2e file runs what `main.ts` runs. */
 export async function createTestApp(): Promise<TestApp> {
   if (testApp.app) {
     await testApp.app.close();
@@ -63,12 +57,6 @@ export async function closeTestApp(): Promise<void> {
   await testApp.app.close();
 }
 
-/**
- * Empties every table between tests. This is safe because the suite runs against
- * its own database, created and migrated by `test/global-setup.ts`, and because
- * vitest runs these files one at a time (`fileParallelism: false`), since they
- * all share that one database.
- */
 export async function clearDatabase(db: Database): Promise<void> {
   await db.execute(
     sql`truncate table ${orderItems}, ${orders}, ${deliveryZones}, ${cartItems}, ${carts}, ${productImages}, ${productVariants}, ${products}, ${categories}, ${emailVerificationTokens}, ${idempotencyKeys}, ${passwordResetTokens}, ${settings}, ${refreshTokens}, ${users}, ${vouchers} restart identity cascade`,
