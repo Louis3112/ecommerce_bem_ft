@@ -1,0 +1,104 @@
+name: ft-unesa-store
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fp_manpro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fp_manpro}
+      POSTGRES_DB: ${POSTGRES_DB:-fp_manpro}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    # The 18 image keeps its cluster in /var/lib/postgresql/18/docker and
+    # declares /var/lib/postgresql as the volume, so mount that path rather
+    # than the older /var/lib/postgresql/data.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-fp_manpro} -d ${POSTGRES_DB:-fp_manpro}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # Catches every message the API sends in development and shows them at
+  # http://localhost:8025. Nothing leaves the machine.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+
+  # The API in a container. It sits behind a profile on purpose: `docker compose
+  # up -d` (the everyday command) starts only postgres and mailpit, so the API can
+  # keep running on the host with `bun run start:dev` without a port clash.
+  #
+  #   docker compose --profile deploy up -d --build
+  #   docker compose run --rm api node dist/main --help   # or run migrations from the repo
+  api:
+    profiles: ['deploy']
+    build:
+      context: ./server
+    restart: unless-stopped
+    env_file:
+      - ./server/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://${POSTGRES_USER:-fp_manpro}:${POSTGRES_PASSWORD:-fp_manpro}@postgres:5432/${POSTGRES_DB:-fp_manpro}
+      # Local storage inside the container needs a volume, otherwise uploads
+      # vanish on every recreate. Object storage would remove the need.
+      STORAGE_LOCAL_DIR: /app/uploads
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:3000/uploads}
+    ports:
+      - '${API_PORT:-3000}:3000'
+    volumes:
+      - api-uploads:/app/uploads
+
+  # Observability for the dev backend: OpenObserve + OTel Collector, both
+  # behind the `observe` profile so everyday `up -d` is unaffected. The API
+  # (host or container) ships traces + JSON logs here; the frontend reports
+  # a requestId, you search it in the UI at :5080.
+  #
+  #   docker compose --profile observe up -d
+  #   OTEL_ENABLED=true OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces bun run start:dev
+  openobserve:
+    profiles: ['observe']
+    image: openobserve/openobserve:latest
+    restart: unless-stopped
+    environment:
+      ZO_ROOT_USER_EMAIL: ${OO_ROOT_USER_EMAIL:-root@example.com}
+      ZO_ROOT_USER_PASSWORD: ${OO_ROOT_USER_PASSWORD:-Complexpass#123}
+      # Dev debugging only: a requestId older than a day is never chased.
+      ZO_DATA_RETENTION: ${OO_RETENTION_DAYS:-1}
+    ports:
+      - '${OO_UI_PORT:-5080}:5080'
+    volumes:
+      - openobserve-data:/data
+
+  otel-collector:
+    profiles: ['observe']
+    image: otel/opentelemetry-collector-contrib:latest
+    restart: unless-stopped
+    command: ['--config=/etc/otel-collector-config.yaml']
+    volumes:
+      - ./observability/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - '${OTEL_HTTP_PORT:-4318}:4318'
+    depends_on:
+      openobserve:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  api-uploads:
+  openobserve-data:

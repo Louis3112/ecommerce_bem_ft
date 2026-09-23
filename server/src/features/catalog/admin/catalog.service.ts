@@ -1,0 +1,510 @@
+import type { Database } from '@/platform/database/database.tokens.js';
+import { DATABASE } from '@/platform/database/database.tokens.js';
+import { isUniqueViolation } from '@/platform/database/postgres.errors.js';
+import { categories } from '@/platform/database/schema/categories.js';
+import { productImages } from '@/platform/database/schema/product-images.js';
+import { productVariants } from '@/platform/database/schema/product-variants.js';
+import { products } from '@/platform/database/schema/products.js';
+import type { FileStorage } from '@/platform/storage/file-storage.interface.js';
+import { FILE_STORAGE } from '@/platform/storage/file-storage.interface.js';
+import { productImageKey } from '@/platform/storage/image-upload.js';
+import type { OptimizedImage } from '@/platform/storage/optimize-image.js';
+import { optimizeImage } from '@/platform/storage/optimize-image.js';
+import { ApiException } from '@/shared/http/exception.js';
+import { ensureUniqueSlug, slugify } from '@/shared/text/slug.js';
+import { Inject, Injectable } from '@nestjs/common';
+import { and, count, eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { CatalogService } from '../catalog.service.js';
+import type {
+  CreateCategoryDto,
+  UpdateCategoryDto,
+} from '../dto/category.dto.js';
+import type {
+  CreateImageDto,
+  CreateProductDto,
+  CreateVariantDto,
+  UpdateImageDto,
+  UpdateProductDto,
+  UpdateVariantDto,
+} from '../dto/product.dto.js';
+import { ProductDetailDto } from '../dto/product.dto.js';
+
+const SKU_SUFFIX_ATTEMPTS = 100;
+
+interface UploadedImage {
+  mimetype: string;
+  buffer: Buffer;
+}
+
+@Injectable()
+export class CatalogAdminService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly catalog: CatalogService,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+  ) {}
+
+  async createCategory(input: CreateCategoryDto): Promise<{ id: string }> {
+    const slug = await this.uniqueCategorySlug(input.name);
+
+    const [created] = await this.db
+      .insert(categories)
+      .values({ name: input.name, slug, sortOrder: input.sortOrder ?? 0 })
+      .returning({ id: categories.id });
+
+    if (!created) {
+      throw new Error('insert into categories returned no row');
+    }
+
+    return created;
+  }
+
+  async updateCategory(id: string, input: UpdateCategoryDto): Promise<void> {
+    const updated = await this.db
+      .update(categories)
+      .set({
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.sortOrder === undefined
+          ? {}
+          : { sortOrder: input.sortOrder }),
+        updatedAt: new Date(),
+      })
+      .where(eq(categories.id, id))
+      .returning({ id: categories.id });
+
+    if (updated.length === 0) {
+      throw ApiException.notFound(`No category with the id ${id}`);
+    }
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    const deleted = await this.db
+      .delete(categories)
+      .where(eq(categories.id, id))
+      .returning({ id: categories.id });
+
+    if (deleted.length === 0) {
+      throw ApiException.notFound(`No category with the id ${id}`);
+    }
+  }
+
+  async createProduct(input: CreateProductDto): Promise<ProductDetailDto> {
+    if (input.categoryId !== undefined) {
+      await this.assertCategoryExists(input.categoryId);
+    }
+
+    const slug = await this.uniqueProductSlug(input.slug ?? input.name);
+
+    try {
+      const id = await this.db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(products)
+          .values({
+            slug,
+            name: input.name,
+            description: input.description ?? null,
+            basePrice: input.basePrice,
+            categoryId: input.categoryId ?? null,
+            status: input.status ?? 'draft',
+          })
+          .returning({ id: products.id });
+
+        if (!created) {
+          throw new Error('insert into products returned no row');
+        }
+
+        const variants = input.variants?.length ? input.variants : [{}];
+
+        for (const [index, variant] of variants.entries()) {
+          await tx.insert(productVariants).values({
+            productId: created.id,
+            sku: await this.resolveSku(variant, slug),
+            size: variant.size ?? null,
+            color: variant.color ?? null,
+            price: variant.price ?? null,
+            stock: variant.stock ?? 0,
+            position: variant.position ?? index,
+          });
+        }
+
+        for (const [index, image] of (input.images ?? []).entries()) {
+          await tx.insert(productImages).values({
+            productId: created.id,
+            url: image.url,
+            alt: image.alt ?? null,
+            position: image.position ?? index,
+          });
+        }
+
+        return created.id;
+      });
+
+      return await this.catalog.getProductById(id);
+    } catch (error) {
+      throw asConflictOrRethrow(
+        error,
+        'A product with this slug or SKU already exists',
+      );
+    }
+  }
+
+  async updateProduct(
+    id: string,
+    input: UpdateProductDto,
+  ): Promise<ProductDetailDto> {
+    await this.findProductOrFail(id);
+
+    if (input.categoryId !== undefined && input.categoryId !== null) {
+      await this.assertCategoryExists(input.categoryId);
+    }
+
+    const slug =
+      input.slug === undefined
+        ? undefined
+        : await this.uniqueProductSlug(input.slug, id);
+
+    try {
+      await this.db
+        .update(products)
+        .set({
+          ...(input.name === undefined ? {} : { name: input.name }),
+          ...(slug === undefined ? {} : { slug }),
+          ...(input.description === undefined
+            ? {}
+            : { description: input.description }),
+          ...(input.basePrice === undefined
+            ? {}
+            : { basePrice: input.basePrice }),
+          ...(input.categoryId === undefined
+            ? {}
+            : { categoryId: input.categoryId }),
+          ...(input.status === undefined ? {} : { status: input.status }),
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, id));
+    } catch (error) {
+      throw asConflictOrRethrow(
+        error,
+        'Another product already uses this slug',
+      );
+    }
+
+    return await this.catalog.getProductById(id);
+  }
+
+  async archiveProduct(id: string): Promise<void> {
+    const archived = await this.db
+      .update(products)
+      .set({ status: 'archived', updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning({ id: products.id });
+
+    if (archived.length === 0) {
+      throw ApiException.notFound(`No product with the id ${id}`);
+    }
+  }
+
+  async createVariant(
+    productId: string,
+    input: CreateVariantDto,
+  ): Promise<ProductDetailDto> {
+    const product = await this.findProductOrFail(productId);
+
+    if (input.sku !== undefined) {
+      const existing = await this.findVariantBySku(input.sku);
+
+      if (existing) {
+        throw ApiException.conflict(`The SKU ${input.sku} is already used`);
+      }
+    }
+
+    try {
+      await this.db.insert(productVariants).values({
+        productId,
+        sku:
+          input.sku ??
+          (await this.generateSku(product.slug, input.size, input.color)),
+        size: input.size ?? null,
+        color: input.color ?? null,
+        price: input.price ?? null,
+        stock: input.stock ?? 0,
+        position: input.position ?? 0,
+      });
+    } catch (error) {
+      throw asConflictOrRethrow(
+        error,
+        'This product already has a variant with that size and colour',
+      );
+    }
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  async updateVariant(
+    productId: string,
+    variantId: string,
+    input: UpdateVariantDto,
+  ): Promise<ProductDetailDto> {
+    const updated = await this.db
+      .update(productVariants)
+      .set({
+        ...(input.size === undefined ? {} : { size: input.size }),
+        ...(input.color === undefined ? {} : { color: input.color }),
+        ...(input.price === undefined ? {} : { price: input.price }),
+        ...(input.stock === undefined ? {} : { stock: input.stock }),
+        ...(input.position === undefined ? {} : { position: input.position }),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(productVariants.id, variantId),
+          eq(productVariants.productId, productId),
+        ),
+      )
+      .returning({ id: productVariants.id });
+
+    if (updated.length === 0) {
+      throw ApiException.notFound(
+        `No variant ${variantId} on product ${productId}`,
+      );
+    }
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  /**
+   * Hard delete is only safe while nothing references a variant. Once orders
+   * exist this becomes an archive, the way products already are.
+   */
+  async deleteVariant(productId: string, variantId: string): Promise<void> {
+    const deleted = await this.db
+      .delete(productVariants)
+      .where(
+        and(
+          eq(productVariants.id, variantId),
+          eq(productVariants.productId, productId),
+        ),
+      )
+      .returning({ id: productVariants.id });
+
+    if (deleted.length === 0) {
+      throw ApiException.notFound(
+        `No variant ${variantId} on product ${productId}`,
+      );
+    }
+  }
+
+  async createImage(
+    productId: string,
+    input: CreateImageDto,
+  ): Promise<ProductDetailDto> {
+    await this.findProductOrFail(productId);
+
+    await this.db.insert(productImages).values({
+      productId,
+      url: input.url,
+      alt: input.alt ?? null,
+      position: input.position ?? 0,
+    });
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  async updateImage(
+    productId: string,
+    imageId: string,
+    input: UpdateImageDto,
+  ): Promise<ProductDetailDto> {
+    const updated = await this.db
+      .update(productImages)
+      .set({
+        ...(input.url === undefined ? {} : { url: input.url }),
+        ...(input.alt === undefined ? {} : { alt: input.alt }),
+        ...(input.position === undefined ? {} : { position: input.position }),
+      })
+      .where(
+        and(
+          eq(productImages.id, imageId),
+          eq(productImages.productId, productId),
+        ),
+      )
+      .returning({ id: productImages.id });
+
+    if (updated.length === 0) {
+      throw ApiException.notFound(
+        `No image ${imageId} on product ${productId}`,
+      );
+    }
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  async deleteImage(productId: string, imageId: string): Promise<void> {
+    const [deleted] = await this.db
+      .delete(productImages)
+      .where(
+        and(
+          eq(productImages.id, imageId),
+          eq(productImages.productId, productId),
+        ),
+      )
+      .returning({ storageKey: productImages.storageKey });
+
+    if (!deleted) {
+      throw ApiException.notFound(
+        `No image ${imageId} on product ${productId}`,
+      );
+    }
+
+    if (deleted.storageKey !== null) {
+      await this.storage.remove(deleted.storageKey);
+    }
+  }
+
+  /**
+   * Stores the bytes and records the URL. The key is generated, so a filename
+   * from a browser can never escape the storage root or overwrite anything.
+   */
+  async uploadImage(
+    productId: string,
+    file: UploadedImage,
+  ): Promise<ProductDetailDto> {
+    await this.findProductOrFail(productId);
+
+    let optimized: OptimizedImage;
+
+    try {
+      optimized = await optimizeImage(file.buffer, file.mimetype);
+    } catch {
+      throw ApiException.unprocessableEntity(
+        'The file is not a readable image, even though its type was allowed',
+      );
+    }
+
+    const stored = await this.storage.put({
+      key: productImageKey(optimized.contentType, randomUUID()),
+      body: optimized.body,
+      contentType: optimized.contentType,
+    });
+
+    await this.db.insert(productImages).values({
+      productId,
+      url: stored.url,
+      storageKey: stored.key,
+      position: await this.nextImagePosition(productId),
+    });
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  private async nextImagePosition(productId: string): Promise<number> {
+    const [counted] = await this.db
+      .select({ total: count() })
+      .from(productImages)
+      .where(eq(productImages.productId, productId));
+
+    return counted?.total ?? 0;
+  }
+
+  private resolveSku(
+    variant: CreateVariantDto,
+    productSlug: string,
+  ): Promise<string> {
+    return variant.sku === undefined
+      ? this.generateSku(productSlug, variant.size, variant.color)
+      : Promise.resolve(variant.sku);
+  }
+
+  private async generateSku(
+    productSlug: string,
+    size?: string,
+    color?: string,
+  ): Promise<string> {
+    const base = [productSlug, size, color]
+      .filter((part): part is string => part !== undefined && part !== '')
+      .map((part) => slugify(part))
+      .join('-')
+      .toUpperCase()
+      .slice(0, 56);
+
+    for (let attempt = 1; attempt <= SKU_SUFFIX_ATTEMPTS; attempt += 1) {
+      const candidate = attempt === 1 ? base : `${base}-${attempt}`;
+
+      if ((await this.findVariantBySku(candidate)) === undefined) {
+        return candidate;
+      }
+    }
+
+    throw new Error(`Could not find a free SKU for "${base}"`);
+  }
+
+  private async findVariantBySku(
+    sku: string,
+  ): Promise<{ id: string } | undefined> {
+    const [variant] = await this.db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(eq(productVariants.sku, sku))
+      .limit(1);
+
+    return variant;
+  }
+
+  private async uniqueProductSlug(
+    value: string,
+    exceptProductId?: string,
+  ): Promise<string> {
+    return ensureUniqueSlug(value, async (candidate) => {
+      const [taken] = await this.db
+        .select({ id: products.id })
+        .from(products)
+        .where(eq(products.slug, candidate))
+        .limit(1);
+
+      return taken !== undefined && taken.id !== exceptProductId;
+    });
+  }
+
+  private async uniqueCategorySlug(value: string): Promise<string> {
+    return ensureUniqueSlug(value, async (candidate) => {
+      const [taken] = await this.db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.slug, candidate))
+        .limit(1);
+
+      return taken !== undefined;
+    });
+  }
+
+  private async findProductOrFail(id: string): Promise<{ slug: string }> {
+    const [product] = await this.db
+      .select({ slug: products.slug })
+      .from(products)
+      .where(eq(products.id, id))
+      .limit(1);
+
+    if (!product) {
+      throw ApiException.notFound(`No product with the id ${id}`);
+    }
+
+    return product;
+  }
+
+  private async assertCategoryExists(id: string): Promise<void> {
+    const [category] = await this.db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.id, id))
+      .limit(1);
+
+    if (!category) {
+      throw ApiException.badRequest(`No category with the id ${id}`);
+    }
+  }
+}
+
+function asConflictOrRethrow(error: unknown, message: string): unknown {
+  return isUniqueViolation(error) ? ApiException.conflict(message) : error;
+}

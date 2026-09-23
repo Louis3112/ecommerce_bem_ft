@@ -1,0 +1,32 @@
+# Reference: https://opentelemetry.io/docs/collector/configuration/
+# Receives OTLP traces + logs, batches them, forwards to OpenObserve.
+# OpenObserve speaks OTLP natively (reference: https://openobserve.ai/docs/ingestion/traces/opentelemetry/),
+# so no translation processor is needed: receive, batch, export.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  otlp_http/openobserve:
+    # ZO_ROOT_USER_* from compose; OpenObserve expects Basic auth.
+    # No trailing slash: the collector appends /v1/traces and /v1/logs
+    # itself (reference: https://openobserve.ai/docs/ingestion/logs/otlp/).
+    endpoint: http://openobserve:5080/api/default
+    headers:
+      Authorization: Basic ${env:OO_BASIC_AUTH:-cm9vdEBleGFtcGxlLmNvbTpDb21wbGV4cGFzcyMxMjM=}
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/openobserve]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/openobserve]

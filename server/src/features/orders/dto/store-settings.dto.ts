@@ -1,0 +1,92 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { SETTING_DEFS } from '@/platform/database/schema/settings.js';
+import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
+
+export class StoreSettingsDto {
+  @ApiProperty({
+    example: 24,
+    description: 'Unpaid orders older than this many hours are cancelled',
+    minimum: SETTING_DEFS.unpaid_order_ttl_hours.min,
+    maximum: SETTING_DEFS.unpaid_order_ttl_hours.max,
+  })
+  unpaidOrderTtlHours: number;
+
+  @ApiProperty({
+    example: 60,
+    description: 'A password reset link stays usable this many minutes',
+    minimum: SETTING_DEFS.password_reset_ttl_minutes.min,
+    maximum: SETTING_DEFS.password_reset_ttl_minutes.max,
+  })
+  passwordResetTtlMinutes: number;
+
+  @ApiProperty({
+    example: ['manual'],
+    description:
+      'Providers checkout may offer. Manual is always included; removing every gateway is failover to transfer, not an outage.',
+  })
+  paymentProviders: PaymentMethod[];
+
+  @ApiProperty({
+    example: true,
+    description: 'False pauses checkout with a 503; reads stay open',
+  })
+  checkoutEnabled: boolean;
+}
+
+export class UpdateStoreSettingsDto {
+  @ApiPropertyOptional({
+    example: 48,
+    minimum: SETTING_DEFS.unpaid_order_ttl_hours.min,
+    maximum: SETTING_DEFS.unpaid_order_ttl_hours.max,
+  })
+  @IsInt()
+  @Min(SETTING_DEFS.unpaid_order_ttl_hours.min)
+  @Max(SETTING_DEFS.unpaid_order_ttl_hours.max)
+  @IsOptional()
+  unpaidOrderTtlHours?: number;
+
+  @ApiPropertyOptional({
+    example: 120,
+    minimum: SETTING_DEFS.password_reset_ttl_minutes.min,
+    maximum: SETTING_DEFS.password_reset_ttl_minutes.max,
+  })
+  @IsInt()
+  @Min(SETTING_DEFS.password_reset_ttl_minutes.min)
+  @Max(SETTING_DEFS.password_reset_ttl_minutes.max)
+  @IsOptional()
+  passwordResetTtlMinutes?: number;
+
+  @ApiPropertyOptional({
+    example: ['manual', 'xendit'],
+    description: 'Replaces the whole enabled list',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value)
+      ? [...new Set(value.map((entry) => String(entry).trim().toLowerCase()))]
+      : value,
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(32, { each: true })
+  @IsOptional()
+  paymentProviders?: string[];
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Set false to pause checkout, true to reopen',
+  })
+  @IsBoolean()
+  @IsOptional()
+  checkoutEnabled?: boolean;
+}

@@ -1,0 +1,435 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUrl,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { PaginationQueryDto } from '@/shared/pagination/pagination.dto.js';
+import type { ProductStatus } from '@/platform/database/schema/products.js';
+
+export const PRODUCT_STATUSES: ProductStatus[] = [
+  'draft',
+  'published',
+  'archived',
+];
+export const PRODUCT_SORTS = [
+  'newest',
+  'name',
+  'price_asc',
+  'price_desc',
+] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
+
+export class CreateVariantDto {
+  @ApiPropertyOptional({
+    example: 'L',
+    description: 'Null for a one size item',
+  })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  size?: string;
+
+  @ApiPropertyOptional({ example: 'Black' })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  color?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Generated from the product slug, size and colour when omitted',
+    example: 'hoodie-l-black',
+  })
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  sku?: string;
+
+  @ApiPropertyOptional({
+    description: 'Integer rupiah, overrides the product base price when set',
+    example: 159000,
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  price?: number;
+
+  @ApiPropertyOptional({ example: 12, default: 0 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  stock?: number;
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+export class CreateImageDto {
+  @ApiProperty({
+    example: 'https://cdn.example.com/products/hoodie-front.webp',
+  })
+  @IsUrl({ require_tld: false })
+  url: string;
+
+  @ApiPropertyOptional({ example: 'Hoodie, front view' })
+  @IsString()
+  @MaxLength(160)
+  @IsOptional()
+  alt?: string;
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+export class CreateProductDto {
+  @ApiProperty({ example: 'Faculty Hoodie' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  name: string;
+
+  @ApiPropertyOptional({
+    description: 'Generated from the name when omitted, and always kept unique',
+    example: 'faculty-hoodie',
+  })
+  @IsString()
+  @MaxLength(140)
+  @IsOptional()
+  slug?: string;
+
+  @ApiPropertyOptional({ example: 'Heavyweight cotton, embroidered logo.' })
+  @IsString()
+  @MaxLength(4000)
+  @IsOptional()
+  description?: string;
+
+  @ApiProperty({ example: 149000, description: 'Integer rupiah' })
+  @IsInt()
+  @Min(0)
+  basePrice: number;
+
+  @ApiPropertyOptional({
+    example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
+    description: 'Category id, from GET /categories',
+  })
+  @IsString()
+  @IsOptional()
+  categoryId?: string;
+
+  @ApiPropertyOptional({
+    enum: PRODUCT_STATUSES,
+    default: 'draft',
+    example: 'published',
+  })
+  @IsEnum(PRODUCT_STATUSES)
+  @IsOptional()
+  status?: ProductStatus;
+
+  @ApiPropertyOptional({
+    type: () => [CreateVariantDto],
+    description: 'A product without variants gets one default variant, stock 0',
+  })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CreateVariantDto)
+  @IsOptional()
+  variants?: CreateVariantDto[];
+
+  @ApiPropertyOptional({ type: () => [CreateImageDto] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreateImageDto)
+  @IsOptional()
+  images?: CreateImageDto[];
+}
+
+export class UpdateProductDto {
+  @ApiPropertyOptional({ example: 'Faculty Hoodie' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(140)
+  @IsOptional()
+  name?: string;
+
+  @ApiPropertyOptional({ example: 'faculty-hoodie' })
+  @IsString()
+  @MaxLength(140)
+  @IsOptional()
+  slug?: string;
+
+  @ApiPropertyOptional({ example: 'Heavyweight cotton, sablon plastisol' })
+  @IsString()
+  @MaxLength(4000)
+  @IsOptional()
+  description?: string;
+
+  @ApiPropertyOptional({ example: 159000 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  basePrice?: number;
+
+  @ApiPropertyOptional({
+    example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
+    nullable: true,
+    description: 'Pass null to clear the category',
+  })
+  @IsString()
+  @IsOptional()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ enum: PRODUCT_STATUSES, example: 'published' })
+  @IsEnum(PRODUCT_STATUSES)
+  @IsOptional()
+  status?: ProductStatus;
+}
+
+export class UpdateVariantDto {
+  @ApiPropertyOptional({ example: 'L' })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  size?: string;
+
+  @ApiPropertyOptional({ example: 'Black' })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  color?: string;
+
+  @ApiPropertyOptional({
+    example: 159000,
+    nullable: true,
+    description: 'Pass null to clear it',
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  price?: number | null;
+
+  @ApiPropertyOptional({
+    example: 3,
+    description: 'Absolute stock, not a delta',
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  stock?: number;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+export class UpdateImageDto {
+  @ApiPropertyOptional({ example: 'https://cdn.example.com/hoodie-back.webp' })
+  @IsUrl({ require_tld: false })
+  @IsOptional()
+  url?: string;
+
+  @ApiPropertyOptional({ example: 'Back view', nullable: true })
+  @IsString()
+  @MaxLength(160)
+  @IsOptional()
+  alt?: string | null;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+export class ProductQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Category slug', example: 'apparel' })
+  @IsString()
+  @IsOptional()
+  category?: string;
+
+  @ApiPropertyOptional({
+    description: 'Case insensitive match on the product name',
+  })
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  search?: string;
+
+  @ApiPropertyOptional({
+    description: 'Only products with this size in stock',
+    example: 'L',
+  })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  size?: string;
+
+  @ApiPropertyOptional({ enum: PRODUCT_SORTS, default: 'newest' })
+  @IsEnum(PRODUCT_SORTS)
+  @IsOptional()
+  sort?: ProductSort;
+}
+
+export class AdminProductQueryDto extends ProductQueryDto {
+  @ApiPropertyOptional({
+    enum: PRODUCT_STATUSES,
+    description: 'Defaults to every status',
+  })
+  @IsEnum(PRODUCT_STATUSES)
+  @IsOptional()
+  status?: ProductStatus;
+}
+
+export class VariantDto {
+  @ApiProperty({ example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40' })
+  id: string;
+
+  @ApiProperty({ example: 'hoodie-l-black' })
+  sku: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'L' })
+  size: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Black' })
+  color: string | null;
+
+  @ApiProperty({
+    description:
+      'Effective price, so a client never has to resolve the override',
+    example: 149000,
+  })
+  price: number;
+
+  @ApiProperty({ example: 12 })
+  stock: number;
+
+  @ApiProperty({ example: true })
+  available: boolean;
+}
+
+export class ProductImageDto {
+  @ApiProperty({ example: '4c7e2b91-0d5a-4f3c-9e8b-2a6d1f0c7b35' })
+  id: string;
+
+  @ApiProperty({
+    example: 'https://cdn.example.com/products/hoodie-front.webp',
+  })
+  url: string;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Hoodie, front view' })
+  alt: string | null;
+
+  @ApiProperty({ example: 0 })
+  position: number;
+}
+
+export class ProductSummaryDto {
+  @ApiProperty({ example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40' })
+  id: string;
+
+  @ApiProperty({ example: 'faculty-hoodie' })
+  slug: string;
+
+  @ApiProperty({ example: 'Faculty Hoodie' })
+  name: string;
+
+  @ApiProperty({
+    description:
+      'Cheapest buyable price, so a "from" label needs no client maths',
+    example: 149000,
+  })
+  priceFrom: number;
+
+  @ApiProperty({ example: true })
+  inStock: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Apparel' })
+  categoryName: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'apparel' })
+  categorySlug: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'https://cdn.example.com/products/hoodie-front.webp',
+  })
+  primaryImageUrl: string | null;
+}
+
+export class ProductDetailDto {
+  @ApiProperty({ example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40' })
+  id: string;
+
+  @ApiProperty({ example: 'faculty-hoodie' })
+  slug: string;
+
+  @ApiProperty({ example: 'Faculty Hoodie' })
+  name: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'Heavyweight cotton, sablon plastisol',
+  })
+  description: string | null;
+
+  @ApiProperty({
+    enum: ['draft', 'published', 'archived'],
+    example: 'published',
+  })
+  status: ProductStatus;
+
+  @ApiProperty({ example: 149000 })
+  basePrice: number;
+
+  @ApiProperty({
+    description: 'Cheapest buyable variant price',
+    example: 149000,
+  })
+  priceFrom: number;
+
+  @ApiProperty({ example: true })
+  inStock: boolean;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Apparel' })
+  categoryName: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'apparel' })
+  categorySlug: string | null;
+
+  @ApiProperty({ example: '2026-02-14T09:30:00.000Z' })
+  createdAt: string;
+
+  @ApiProperty({ example: '2026-02-14T09:30:00.000Z' })
+  updatedAt: string;
+
+  @ApiProperty({ type: () => [VariantDto] })
+  variants: VariantDto[];
+
+  @ApiProperty({ type: () => [ProductImageDto] })
+  images: ProductImageDto[];
+
+  @ApiProperty({
+    description: 'Distinct sizes across variants, for a filter row',
+    example: ['S', 'M', 'L'],
+  })
+  sizes: string[];
+}

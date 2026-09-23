@@ -1,0 +1,1837 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { HttpStatus } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { MailService } from '@/platform/notifications/mail.service.js';
+import { orders } from '@/platform/database/schema/orders.js';
+import { toOrderId } from '@/shared/auth/entity-id.js';
+import { setFetchForTests } from '@/platform/payments/pakasir/pakasir.client.js';
+import { OrderExpiryService } from '@/features/orders/order-expiry.service.js';
+import { OrdersService } from '@/features/orders/orders.service.js';
+import { VouchersService } from '@/features/orders/vouchers.service.js';
+import { productVariants } from '@/platform/database/schema/product-variants.js';
+import { createApi } from './support/api.js';
+import {
+  clearDatabase,
+  closeTestApp,
+  createTestApp,
+  testApp,
+} from './support/app.js';
+
+describe('Orders (e2e)', () => {
+  const { server, signUp, adminToken, createProduct, tinyPng } =
+    createApi(testApp);
+
+  beforeAll(async () => {
+    await createTestApp();
+  });
+
+  beforeEach(async () => {
+    await clearDatabase(testApp.db);
+  });
+
+  afterAll(async () => {
+    await closeTestApp();
+  });
+
+  describe('orders', () => {
+    /** A published product, a signed in buyer with two of them in the cart. */
+    const prepare = async (
+      options: { stock?: number; quantity?: number; price?: number } = {},
+    ) => {
+      const admin = await adminToken();
+      const created = await createProduct(admin, {
+        name: 'Order Hoodie',
+        basePrice: 149000,
+        variants: [
+          {
+            size: 'L',
+            color: 'Black',
+            stock: options.stock ?? 5,
+            ...(options.price === undefined ? {} : { price: options.price }),
+          },
+        ],
+      }).expect(HttpStatus.CREATED);
+
+      const variantId = created.body.data.variants[0].id as string;
+      const buyer = await signUp({
+        email: 'buyer@example.com',
+        name: 'Ayu Pratiwi',
+      });
+      const auth = `Bearer ${buyer.tokens.accessToken}`;
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: options.quantity ?? 2 })
+        .expect(HttpStatus.OK);
+
+      return {
+        admin,
+        auth,
+        variantId,
+        productId: created.body.data.id as string,
+      };
+    };
+
+    const checkout = (
+      auth: string,
+      body: Record<string, unknown> = {},
+      idempotencyKey?: string,
+    ) => {
+      const req = request(server())
+        .post('/orders')
+        .set('authorization', auth)
+        .send({ shippingMethod: 'pickup', ...body });
+
+      // The second checkout in the idempotency test sends the same key twice;
+      // the cart is empty the second time, so only the key saves it.
+      return idempotencyKey === undefined
+        ? req
+        : req.set('idempotency-key', idempotencyKey);
+    };
+
+    const createZone = async (admin: string, fee = 15000) => {
+      const response = await request(server())
+        .post('/admin/delivery-zones')
+        .set('authorization', `Bearer ${admin}`)
+        .send({ name: 'Dalam kampus', fee })
+        .expect(HttpStatus.CREATED);
+
+      return response.body.data as { id: string; name: string; fee: number };
+    };
+
+    const stockOf = async (variantId: string): Promise<number> => {
+      const [row] = await testApp.db
+        .select({ stock: productVariants.stock })
+        .from(productVariants)
+        .where(eq(productVariants.id, variantId));
+
+      return row?.stock ?? -1;
+    };
+
+    it('turns the cart into an order and clears the cart', async () => {
+      const { auth, variantId } = await prepare({ price: 159000 });
+
+      const response = await checkout(auth, { note: 'Ambil sore' }).expect(
+        HttpStatus.CREATED,
+      );
+      const order = response.body.data;
+
+      expect(order.orderNumber).toMatch(/^INV-\d{6}-\d{4,}$/);
+      expect(order).toMatchObject({
+        status: 'pending_payment',
+        shippingMethod: 'pickup',
+        shippingFee: 0,
+        subtotal: 318000,
+        total: 318000,
+        buyerEmail: 'buyer@example.com',
+        note: 'Ambil sore',
+        paidAt: null,
+      });
+      expect(order.items).toEqual([
+        expect.objectContaining({
+          productName: 'Order Hoodie',
+          variantSku: 'ORDER-HOODIE-L-BLACK',
+          size: 'L',
+          color: 'Black',
+          unitPrice: 159000,
+          quantity: 2,
+          lineTotal: 318000,
+        }),
+      ]);
+      // Unpaid orders carry the transfer details, from the environment.
+      expect(order.paymentInstructions).toEqual({
+        bankName: 'BCA',
+        accountNumber: '1234567890',
+        accountName: 'FT UNESA Store',
+      });
+
+      const cart = await request(server())
+        .get('/cart')
+        .set('authorization', auth);
+
+      expect(cart.body.data.itemCount).toBe(0);
+      expect(await stockOf(variantId)).toBe(5);
+    });
+
+    it('adds the zone fee for delivery and snapshots the zone name', async () => {
+      const { admin, auth } = await prepare();
+      const zone = await createZone(admin, 15000);
+
+      const response = await checkout(auth, {
+        shippingMethod: 'delivery',
+        deliveryZoneId: zone.id,
+        recipientName: 'Ayu Pratiwi',
+        recipientPhone: '081234567890',
+        address: 'Gedung A1, Jalan Ketintang, Surabaya',
+      }).expect(HttpStatus.CREATED);
+
+      expect(response.body.data).toMatchObject({
+        shippingMethod: 'delivery',
+        deliveryZoneName: 'Dalam kampus',
+        shippingFee: 15000,
+        subtotal: 298000,
+        total: 313000,
+      });
+    });
+
+    it('requires the delivery details when the method is delivery', async () => {
+      const { auth } = await prepare();
+
+      const response = await checkout(auth, {
+        shippingMethod: 'delivery',
+      }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+      const fields = response.body.error.details.map(
+        (detail: { field: string }) => detail.field,
+      );
+
+      expect(fields).toEqual(
+        expect.arrayContaining(['deliveryZoneId', 'recipientName', 'address']),
+      );
+    });
+
+    it('refuses checkout with an empty cart', async () => {
+      const buyer = await signUp({ email: 'empty@example.com' });
+
+      const response = await checkout(
+        `Bearer ${buyer.tokens.accessToken}`,
+      ).expect(HttpStatus.CONFLICT);
+
+      expect(response.body.error.message).toBe('Your cart is empty');
+    });
+
+    it('refuses checkout when stock dropped below the cart quantity, naming the SKU', async () => {
+      const { admin, auth, productId, variantId } = await prepare({
+        stock: 5,
+        quantity: 3,
+      });
+
+      await request(server())
+        .patch(`/admin/products/${productId}/variants/${variantId}`)
+        .set('authorization', `Bearer ${admin}`)
+        .send({ stock: 1 })
+        .expect(HttpStatus.OK);
+
+      const response = await checkout(auth).expect(HttpStatus.CONFLICT);
+
+      expect(response.body.error).toMatchObject({
+        code: 'CONFLICT',
+        message: 'Some items in the cart are no longer available',
+        details: [
+          {
+            field: 'ORDER-HOODIE-L-BLACK',
+            message: 'Only 1 left of Order Hoodie',
+          },
+        ],
+      });
+    });
+
+    it('keeps the price it was bought at when the product is re-priced later', async () => {
+      const { admin, auth, productId } = await prepare({ price: 159000 });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .patch(`/admin/products/${productId}`)
+        .set('authorization', `Bearer ${admin}`)
+        .send({ name: 'Renamed Hoodie', basePrice: 199000 })
+        .expect(HttpStatus.OK);
+
+      const reread = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.items[0]).toMatchObject({
+        productName: 'Order Hoodie',
+        unitPrice: 159000,
+      });
+      expect(reread.body.data.total).toBe(318000);
+    });
+
+    it('lists own orders and hides another account order behind 404', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const other = await signUp({ email: 'other@example.com' });
+      const otherAuth = `Bearer ${other.tokens.accessToken}`;
+
+      const list = await request(server())
+        .get('/orders')
+        .set('authorization', auth);
+
+      expect(list.body.data).toHaveLength(1);
+      expect(list.body.data[0]).toMatchObject({
+        orderNumber: order.orderNumber,
+        status: 'pending_payment',
+        itemCount: 2,
+        total: 298000,
+      });
+
+      await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', otherAuth)
+        .expect(HttpStatus.NOT_FOUND);
+
+      expect(
+        (await request(server()).get('/orders').set('authorization', otherAuth))
+          .body.data,
+      ).toEqual([]);
+    });
+
+    it('lets the buyer cancel while unpaid, but not a paid order', async () => {
+      const { admin, auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      const refused = await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({ reason: 'Berubah pikiran' })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.message).toBe(
+        'An order that is paid can only be cancelled by the store',
+      );
+    });
+
+    it('mails the buyer and the store on checkout, and the buyer again on confirmation', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth } = await prepare();
+
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'buyer@example.com',
+          subject: `Pesanan ${order.orderNumber} diterima`,
+        }),
+      );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'store@example.com',
+          subject: `Pesanan baru ${order.orderNumber} menunggu pembayaran`,
+        }),
+      );
+
+      // The buyer is told how to pay, from the configured account details.
+      // findLast, not find: registration mailed the verification link first.
+      const buyerMail = send.mock.calls.findLast(
+        (call) => call[0].to === 'buyer@example.com',
+      )?.[0];
+      expect(buyerMail?.text).toContain('1234567890');
+      expect(buyerMail?.text).toContain(order.orderNumber);
+
+      send.mockClear();
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', `Bearer ${admin}`)
+        .expect(HttpStatus.OK);
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'buyer@example.com',
+          subject: `Pembayaran ${order.orderNumber} dikonfirmasi`,
+        }),
+      );
+
+      send.mockRestore();
+    });
+
+    it('cancels an unpaid order and leaves stock alone', async () => {
+      const { auth, variantId } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      const cancelled = await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({ reason: 'Salah ukuran' })
+        .expect(HttpStatus.OK);
+
+      expect(cancelled.body.data).toMatchObject({
+        status: 'cancelled',
+        cancelledReason: 'Salah ukuran',
+        paymentInstructions: null,
+      });
+      expect(await stockOf(variantId)).toBe(5);
+
+      await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({})
+        .expect(HttpStatus.CONFLICT);
+    });
+
+    it('confirms once when two admins race, taking stock a single time', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 5,
+        quantity: 2,
+      });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      const [first, second] = await Promise.all([
+        request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth),
+        request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth),
+      ]);
+
+      expect([first.status, second.status].sort((a, b) => a - b)).toEqual([
+        200, 409,
+      ]);
+      expect(await stockOf(variantId)).toBe(3);
+    });
+
+    it('takes the stock when payment is confirmed, once', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 5,
+        quantity: 2,
+      });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      const confirmed = await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(confirmed.body.data).toMatchObject({
+        status: 'paid',
+        total: 298000,
+      });
+      expect(confirmed.body.data.paidAt).not.toBeNull();
+      expect(await stockOf(variantId)).toBe(3);
+
+      const again = await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.CONFLICT);
+
+      expect(again.body.error.message).toBe(
+        'An order that is paid cannot be paid again',
+      );
+      expect(await stockOf(variantId)).toBe(3);
+    });
+
+    it('refuses confirmation when the line sold out meanwhile, and changes nothing', async () => {
+      const { admin, auth, productId, variantId } = await prepare({
+        stock: 5,
+        quantity: 2,
+      });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .patch(`/admin/products/${productId}/variants/${variantId}`)
+        .set('authorization', adminAuth)
+        .send({ stock: 1 })
+        .expect(HttpStatus.OK);
+
+      const refused = await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.details).toEqual([
+        expect.objectContaining({ field: 'ORDER-HOODIE-L-BLACK' }),
+      ]);
+
+      // The whole confirmation rolled back: still unpaid, stock untouched.
+      const stillPending = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(stillPending.body.data.status).toBe('pending_payment');
+      expect(await stockOf(variantId)).toBe(1);
+    });
+
+    it('returns stock when a paid order is cancelled by the store', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 5,
+        quantity: 2,
+      });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(await stockOf(variantId)).toBe(3);
+
+      const cancelled = await request(server())
+        .post(`/admin/orders/${order.id}/cancel`)
+        .set('authorization', adminAuth)
+        .send({ reason: 'Barang rusak saat dikemas' })
+        .expect(HttpStatus.OK);
+
+      expect(cancelled.body.data.status).toBe('cancelled');
+      expect(await stockOf(variantId)).toBe(5);
+    });
+
+    it('walks paid to processing to completed, and stops there', async () => {
+      const { admin, auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      // A pending order cannot jump ahead.
+      await request(server())
+        .patch(`/admin/orders/${order.id}/status`)
+        .set('authorization', adminAuth)
+        .send({ status: 'processing' })
+        .expect(HttpStatus.CONFLICT);
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      for (const status of ['processing', 'completed']) {
+        const advanced = await request(server())
+          .patch(`/admin/orders/${order.id}/status`)
+          .set('authorization', adminAuth)
+          .send({ status })
+          .expect(HttpStatus.OK);
+
+        expect(advanced.body.data.status).toBe(status);
+      }
+
+      await request(server())
+        .patch(`/admin/orders/${order.id}/status`)
+        .set('authorization', adminAuth)
+        .send({ status: 'processing' })
+        .expect(HttpStatus.CONFLICT);
+    });
+
+    it('lists and searches orders for the store, and refuses a buyer', async () => {
+      const { admin, auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      const all = await request(server())
+        .get('/admin/orders')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(all.body.meta.total).toBe(1);
+
+      const byNumber = await request(server())
+        .get(`/admin/orders?search=${order.orderNumber}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(byNumber.body.data[0].orderNumber).toBe(order.orderNumber);
+
+      const byBuyer = await request(server())
+        .get('/admin/orders?search=buyer@example.com')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(byBuyer.body.meta.total).toBe(1);
+
+      const byStatus = await request(server())
+        .get('/admin/orders?status=paid')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(byStatus.body.meta.total).toBe(0);
+
+      await request(server())
+        .get('/admin/orders')
+        .set('authorization', auth)
+        .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('offers only active zones publicly and refuses an inactive one at checkout', async () => {
+      const { admin, auth } = await prepare();
+      const zone = await createZone(admin, 5000);
+      const adminAuth = `Bearer ${admin}`;
+
+      const publicZones = await request(server())
+        .get('/delivery-zones')
+        .expect(HttpStatus.OK);
+
+      expect(publicZones.body.data).toEqual([
+        expect.objectContaining({
+          name: 'Dalam kampus',
+          fee: 5000,
+          isActive: true,
+        }),
+      ]);
+
+      await request(server())
+        .patch(`/admin/delivery-zones/${zone.id}`)
+        .set('authorization', adminAuth)
+        .send({ isActive: false })
+        .expect(HttpStatus.OK);
+
+      expect(
+        (await request(server()).get('/delivery-zones')).body.data,
+      ).toEqual([]);
+
+      const refused = await checkout(auth, {
+        shippingMethod: 'delivery',
+        deliveryZoneId: zone.id,
+        recipientName: 'Ayu',
+        recipientPhone: '081234567890',
+        address: 'Jalan Ketintang',
+      }).expect(HttpStatus.BAD_REQUEST);
+
+      expect(refused.body.error.message).toBe(
+        'That delivery zone does not exist or is not active',
+      );
+
+      await request(server())
+        .delete(`/admin/delivery-zones/${zone.id}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.NO_CONTENT);
+    });
+
+    it('mails the buyer when they cancel their own order', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      send.mockClear();
+
+      await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({ reason: 'Salah ukuran' })
+        .expect(HttpStatus.OK);
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'buyer@example.com',
+          subject: `Pesanan ${order.orderNumber} dibatalkan`,
+        }),
+      );
+
+      const mail = send.mock.calls.find(
+        (call) => call[0].to === 'buyer@example.com',
+      )?.[0];
+      expect(mail?.text).toContain('Salah ukuran');
+
+      send.mockRestore();
+    });
+
+    it('expires an unpaid order by age but leaves paid ones alone', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      const addToCart = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 2 })
+          .expect(HttpStatus.OK);
+
+      // Checkout empties the cart, so each order needs its own refill first.
+      const stale = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      await addToCart();
+      const fresh = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      await addToCart();
+      const toPay = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/admin/orders/${toPay.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Only the old unpaid order reads as older than the 24 hour window.
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+        .where(eq(orders.id, stale.id));
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+        .where(eq(orders.id, toPay.id));
+
+      send.mockClear();
+
+      const expiry = testApp.app.get(OrderExpiryService);
+      const expired = await expiry.expireUnpaidOrders();
+
+      expect(expired).toBe(1);
+
+      const cancelled = await request(server())
+        .get(`/orders/${stale.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(cancelled.body.data.status).toBe('cancelled');
+      expect(cancelled.body.data.cancelledReason).toContain('24 jam');
+
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'buyer@example.com',
+          subject: `Pesanan ${stale.orderNumber} dibatalkan`,
+        }),
+      );
+
+      // The fresh order is untouched; the paid one is old but no longer waiting.
+      for (const id of [fresh.id, toPay.id]) {
+        const kept = await request(server())
+          .get(`/orders/${id}`)
+          .set('authorization', auth)
+          .expect(HttpStatus.OK);
+
+        expect(kept.body.data.status).not.toBe('cancelled');
+      }
+
+      send.mockRestore();
+    });
+
+    it('lets the admin read and change the expiry window', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+
+      // No rows yet: the effective values are the env fallbacks.
+      const defaults = await request(server())
+        .get('/admin/settings')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(defaults.body.data).toEqual({
+        unpaidOrderTtlHours: 24,
+        passwordResetTtlMinutes: 60,
+        paymentProviders: ['manual'],
+        checkoutEnabled: true,
+      });
+
+      // Partial update: only the field sent is written.
+      const updated = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ unpaidOrderTtlHours: 48 })
+        .expect(HttpStatus.OK);
+
+      expect(updated.body.data).toMatchObject({
+        unpaidOrderTtlHours: 48,
+        passwordResetTtlMinutes: 60,
+        paymentProviders: ['manual'],
+        checkoutEnabled: true,
+      });
+
+      const reread = await request(server())
+        .get('/admin/settings')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.unpaidOrderTtlHours).toBe(48);
+
+      // Out of range is a 422, not a silent clamp.
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ unpaidOrderTtlHours: 0 })
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+
+      // A buyer cannot read or write settings.
+      const buyer = await signUp({ email: 'settings-buyer@example.com' });
+      const buyerAuth = `Bearer ${buyer.tokens.accessToken}`;
+
+      await request(server())
+        .get('/admin/settings')
+        .set('authorization', buyerAuth)
+        .expect(HttpStatus.FORBIDDEN);
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', buyerAuth)
+        .send({ unpaidOrderTtlHours: 12 })
+        .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('expires on the admin window, not the env default', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ unpaidOrderTtlHours: 1 })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 2 })
+        .expect(HttpStatus.OK);
+
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) })
+        .where(eq(orders.id, order.id));
+
+      const expiry = testApp.app.get(OrderExpiryService);
+      const expired = await expiry.expireUnpaidOrders();
+
+      // Two hours old beats a one hour window, but not the 24 hour default.
+      expect(expired).toBe(1);
+
+      const cancelled = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(cancelled.body.data.status).toBe('cancelled');
+    });
+
+    it('returns one order when the same idempotency key races', async () => {
+      const { auth } = await prepare({ stock: 9, quantity: 2 });
+      const key = 'c4d1e2f3-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+
+      const [first, second] = await Promise.all([
+        checkout(auth, {}, key),
+        checkout(auth, {}, key),
+      ]);
+
+      expect(first.status).toBe(HttpStatus.CREATED);
+      expect([HttpStatus.CREATED, HttpStatus.CONFLICT]).toContain(
+        second.status,
+      );
+
+      const listed = await request(server())
+        .get('/orders')
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(listed.body.data).toHaveLength(1);
+    });
+
+    it('returns the first order when the same idempotency key is retried', async () => {
+      const { auth } = await prepare({ stock: 9, quantity: 2 });
+      const key = 'b3f0c2a1-4d5e-4f6a-8b9c-0d1e2f3a4b5c';
+
+      const first = await checkout(auth, {}, key).expect(HttpStatus.CREATED);
+
+      // The cart is empty now; without the key this would be a 409.
+      const retry = await checkout(auth, {}, key).expect(HttpStatus.CREATED);
+
+      expect(retry.body.data.id).toBe(first.body.data.id);
+      expect(retry.body.data.orderNumber).toBe(first.body.data.orderNumber);
+
+      // One order exists, not two.
+      const listed = await request(server())
+        .get('/orders')
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(listed.body.data).toHaveLength(1);
+    });
+
+    it('accepts a receipt while unpaid, replaces on re-upload, refuses after', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      send.mockClear();
+
+      const first = await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CREATED);
+
+      expect(first.body.data.receiptUrl).toContain('/uploads/receipts/');
+      expect(first.body.data.receiptUploadedAt).not.toBeNull();
+
+      // The buyer is told the proof landed.
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'buyer@example.com',
+          subject: `Bukti pembayaran ${order.orderNumber} diterima`,
+        }),
+      );
+
+      // The stored bytes are the uploaded bytes: evidence, not a recompress.
+      const fetched = await request(server()).get(
+        new URL(first.body.data.receiptUrl).pathname,
+      );
+      expect(fetched.status).toBe(HttpStatus.OK);
+      expect(Buffer.from(fetched.body).equals(tinyPng())).toBe(true);
+
+      // Re-uploading replaces: one URL, the latest bytes.
+      const second = await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti-lagi.png')
+        .expect(HttpStatus.CREATED);
+
+      expect(second.body.data.receiptUrl).not.toBe(first.body.data.receiptUrl);
+
+      // A receipt on a paid order answers a question nobody asked.
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'telat.png')
+        .expect(HttpStatus.CONFLICT);
+
+      // Another account's order reads as missing, not forbidden.
+      const stranger = await signUp({ email: 'stranger@example.com' });
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', `Bearer ${stranger.tokens.accessToken}`)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.NOT_FOUND);
+
+      send.mockRestore();
+    });
+
+    it('refuses a non-image as a receipt', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', Buffer.from('bukan gambar'), 'bukti.txt')
+        .expect(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+    });
+
+    it('mints a pickup code at confirmation for pickup, not delivery', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const zone = await createZone(admin, 15000);
+
+      const pickup = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+      expect(pickup.pickupCode).toBeNull();
+
+      // Checkout empties the cart, so the delivery order needs a refill.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 2 })
+        .expect(HttpStatus.OK);
+
+      const delivery = (
+        await checkout(auth, {
+          shippingMethod: 'delivery',
+          deliveryZoneId: zone.id,
+          recipientName: 'Ayu Pratiwi',
+          recipientPhone: '081234567890',
+          address: 'Gedung A1, Jalan Ketintang, Surabaya',
+        }).expect(HttpStatus.CREATED)
+      ).body.data;
+
+      send.mockClear();
+
+      const confirmedPickup = (
+        await request(server())
+          .post(`/admin/orders/${pickup.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(confirmedPickup.pickupCode).toMatch(
+        /^[BCDFGHJKMPQRSTVWXYZ23456789]{6}$/,
+      );
+
+      const pickupMail = send.mock.calls.find(
+        (call) =>
+          call[0].to === 'buyer@example.com' &&
+          call[0].subject.includes('dikonfirmasi'),
+      )?.[0];
+      expect(pickupMail?.text).toContain(confirmedPickup.pickupCode);
+
+      const confirmedDelivery = (
+        await request(server())
+          .post(`/admin/orders/${delivery.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(confirmedDelivery.pickupCode).toBeNull();
+
+      send.mockRestore();
+    });
+
+    it('nudges before the window ends, once, and never with a receipt', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+
+      const addToCart = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 2 })
+          .expect(HttpStatus.OK);
+
+      // The window is 24h and the nudge fires 2h before it ends, so 23h old
+      // is due while 1h old is not.
+      const due = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      await addToCart();
+      const early = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      await addToCart();
+      const withReceipt = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+
+      await request(server())
+        .post(`/orders/${withReceipt.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CREATED);
+
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000) })
+        .where(eq(orders.id, due.id));
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 1 * 60 * 60 * 1000) })
+        .where(eq(orders.id, early.id));
+      await testApp.db
+        .update(orders)
+        .set({ createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000) })
+        .where(eq(orders.id, withReceipt.id));
+
+      send.mockClear();
+
+      const expiry = testApp.app.get(OrderExpiryService);
+      await expiry.expireUnpaidOrders();
+
+      // Only the due order without a receipt is reminded, and only once.
+      const nudges = send.mock.calls.filter((call) =>
+        call[0].subject.includes('sebelum dibatalkan'),
+      );
+      expect(nudges).toHaveLength(1);
+      expect(nudges[0]?.[0].to).toBe('buyer@example.com');
+      expect(nudges[0]?.[0].text).toContain(due.orderNumber);
+      expect(nudges[0]?.[0].text).toContain('2 jam');
+
+      await expiry.expireUnpaidOrders();
+
+      expect(
+        send.mock.calls.filter((call) =>
+          call[0].subject.includes('sebelum dibatalkan'),
+        ),
+      ).toHaveLength(1);
+
+      send.mockRestore();
+    });
+
+    it('refuses gateway checkout when Pakasir is unconfigured', async () => {
+      const { admin, auth } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual', 'pakasir:qris'] })
+        .expect(HttpStatus.OK);
+
+      const providers = await request(server())
+        .get('/payments/providers')
+        .expect(HttpStatus.OK);
+
+      expect(providers.body.data.providers).toContain('pakasir:qris');
+
+      // No PAKASIR_* env in the suite, so initiate cannot run: 503 with a
+      // clear message, and no order is created.
+      await checkout(auth, { paymentMethod: 'pakasir:qris' }).expect(
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+
+      const listed = await request(server())
+        .get('/orders')
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(listed.body.data).toHaveLength(0);
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual'] })
+        .expect(HttpStatus.OK);
+    });
+
+    it('answers webhook unknowns with 200 and no state change', async () => {
+      const { admin } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+
+      // Reference: https://pakasir.com/p/webhook (must answer 200).
+      // Bad secret, unknown txn, wrong status: all 200, nothing happens.
+      for (const body of [
+        { txn_id: 'nope', order_id: 'x', amount: 1, status: 'completed' },
+        { txn_id: 'nope', order_id: 'x', amount: 1, status: 'pending' },
+      ]) {
+        await request(server())
+          .post('/payments/pakasir/webhook')
+          .send(body)
+          .expect(HttpStatus.OK);
+      }
+
+      await request(server())
+        .post('/payments/pakasir/webhook')
+        .set('x-secret', 'wrong')
+        .send({ txn_id: 'nope', order_id: 'x', amount: 1, status: 'completed' })
+        .expect(HttpStatus.OK);
+
+      void adminAuth;
+    });
+
+    it('previews the gateway fee and rejects unknown methods', async () => {
+      const preview = await request(server())
+        .get('/payments/pakasir/fee?method=qris&amount=298000')
+        .expect(HttpStatus.OK);
+
+      expect(preview.body.data.fee).toEqual(expect.any(Number));
+
+      await request(server())
+        .get('/payments/pakasir/fee?method=nope&amount=298000')
+        .expect(HttpStatus.BAD_REQUEST);
+
+      await request(server())
+        .get('/payments/pakasir/fee?method=qris&amount=0')
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+    });
+
+    it('offers manual by default, freezes the method, refuses disabled ones', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      // Public: the checkout form reads this before any session exists.
+      const providers = await request(server())
+        .get('/payments/providers')
+        .expect(HttpStatus.OK);
+
+      expect(providers.body.data).toEqual({ providers: ['manual'] });
+
+      // Omitted means manual, frozen onto the order.
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      expect(order.paymentMethod).toBe('manual');
+      expect(order.paymentReference).toBeNull();
+      expect(order.paymentInstructions).toEqual({
+        bankName: 'BCA',
+        accountNumber: '1234567890',
+        accountName: 'FT UNESA Store',
+      });
+
+      // An unknown provider is a 400, not a silent manual.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 2 })
+        .expect(HttpStatus.OK);
+
+      await checkout(auth, { paymentMethod: 'xendit' }).expect(
+        HttpStatus.BAD_REQUEST,
+      );
+
+      // Enabling a name is just settings; checkout accepts it at once, and
+      // the transfer details disappear for non-manual orders.
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual', 'xendit'] })
+        .expect(HttpStatus.OK);
+
+      const gatewayOrder = (
+        await checkout(auth, { paymentMethod: 'xendit' }).expect(
+          HttpStatus.CREATED,
+        )
+      ).body.data;
+
+      expect(gatewayOrder.paymentMethod).toBe('xendit');
+      expect(gatewayOrder.paymentInstructions).toBeNull();
+
+      // Switching the gateway back off stops new orders, old ones keep theirs.
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual'] })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 2 })
+        .expect(HttpStatus.OK);
+
+      await checkout(auth, { paymentMethod: 'xendit' }).expect(
+        HttpStatus.BAD_REQUEST,
+      );
+
+      const reread = await request(server())
+        .get(`/orders/${gatewayOrder.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.paymentMethod).toBe('xendit');
+    });
+
+    it('verifies a pickup code once, then stops matching', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      const confirmed = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      // Wrong code and wrong number share one 404: nothing is probeable.
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', adminAuth)
+        .send({ orderNumber: order.orderNumber, pickupCode: 'WRONG1' })
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', adminAuth)
+        .send({
+          orderNumber: 'INV-200001-0000',
+          pickupCode: confirmed.pickupCode,
+        })
+        .expect(HttpStatus.NOT_FOUND);
+
+      // Lowercase codes verify: the counter retypes off a phone screen.
+      const completed = (
+        await request(server())
+          .post('/admin/orders/verify-pickup')
+          .set('authorization', adminAuth)
+          .send({
+            orderNumber: order.orderNumber,
+            pickupCode: confirmed.pickupCode.toLowerCase(),
+          })
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(completed.status).toBe('completed');
+
+      // A completed order no longer matches: the code is single use by state.
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', adminAuth)
+        .send({
+          orderNumber: order.orderNumber,
+          pickupCode: confirmed.pickupCode,
+        })
+        .expect(HttpStatus.NOT_FOUND);
+
+      // A buyer cannot run the counter.
+      const stranger = await signUp({ email: 'counter@example.com' });
+
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', `Bearer ${stranger.tokens.accessToken}`)
+        .send({
+          orderNumber: order.orderNumber,
+          pickupCode: confirmed.pickupCode,
+        })
+        .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('prunes orphaned receipt and product files on the sweep tick', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CREATED);
+
+      const plant = async (key: string) => {
+        const target = join(resolve('.tmp/uploads-e2e'), key);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, tinyPng());
+      };
+
+      await plant('receipts/orphan.png');
+      await plant('products/orphan.png');
+
+      const pruned = await testApp.app.get(OrdersService).pruneOrphanedFiles();
+
+      expect(pruned).toBeGreaterThanOrEqual(2);
+
+      for (const key of ['receipts/orphan.png', 'products/orphan.png']) {
+        const gone = await request(server()).get(
+          `/uploads/${key}?t=${Date.now()}`,
+        );
+        expect(gone.status).toBe(HttpStatus.NOT_FOUND);
+      }
+
+      const reread = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      const live = await request(server()).get(
+        new URL(reread.body.data.receiptUrl).pathname,
+      );
+      expect(live.status).toBe(HttpStatus.OK);
+    });
+
+    it('deletes the receipt file when the order is cancelled', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CREATED);
+
+      await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({ reason: 'Jadi batal' })
+        .expect(HttpStatus.OK);
+
+      const cancelled = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(cancelled.body.data.receiptUrl).not.toBeNull();
+
+      const [cleared] = await testApp.db
+        .select({ key: orders.receiptStorageKey })
+        .from(orders)
+        .where(eq(orders.id, order.id))
+        .limit(1);
+
+      expect(cleared?.key).toBeNull();
+
+      // Same rule through the admin path: a fresh product and buyer, receipt,
+      // confirm as the store, cancel as the store, and the bytes are gone
+      // there too. A second prepare() would re-register buyer@example.com,
+      // so the product is created directly and the buyer signed up fresh.
+      const secondAdmin = await adminToken();
+      const secondAdminAuth = `Bearer ${secondAdmin}`;
+      const secondCreated = await createProduct(secondAdmin, {
+        name: 'Second Hoodie',
+        basePrice: 149000,
+        variants: [{ size: 'L', color: 'Black', stock: 9 }],
+      }).expect(HttpStatus.CREATED);
+
+      const secondVariantId = secondCreated.body.data.variants[0].id as string;
+      const secondBuyer = await signUp({ email: 'second@example.com' });
+      const secondAuth = `Bearer ${secondBuyer.tokens.accessToken}`;
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', secondAuth)
+        .send({ variantId: secondVariantId, quantity: 2 })
+        .expect(HttpStatus.OK);
+
+      const secondOrder = (
+        await checkout(secondAuth).expect(HttpStatus.CREATED)
+      ).body.data;
+
+      await request(server())
+        .post(`/orders/${secondOrder.id}/receipt`)
+        .set('authorization', secondAuth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CREATED);
+
+      await request(server())
+        .post(`/admin/orders/${secondOrder.id}/confirm-payment`)
+        .set('authorization', secondAdminAuth)
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post(`/admin/orders/${secondOrder.id}/cancel`)
+        .set('authorization', secondAdminAuth)
+        .send({ reason: 'Stok rusak' })
+        .expect(HttpStatus.OK);
+
+      const [row] = await testApp.db
+        .select({ key: orders.receiptStorageKey })
+        .from(orders)
+        .where(eq(orders.id, secondOrder.id))
+        .limit(1);
+
+      expect(row?.key).toBeNull();
+    });
+
+    it('settles a buyer-cancel versus sweep race with one winner', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const ordersService = testApp.app.get(OrdersService);
+      const id = toOrderId(order.id);
+
+      const [first, second] = await Promise.all([
+        ordersService.cancelUnpaid(id, 'Dibatalkan oleh pembeli'),
+        ordersService.cancelUnpaid(id, 'Pembayaran tidak diterima'),
+      ]);
+
+      expect([first, second].sort((a, b) => Number(a) - Number(b))).toEqual([
+        false,
+        true,
+      ]);
+
+      const reread = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.status).toBe('cancelled');
+      expect([
+        'Dibatalkan oleh pembeli',
+        'Pembayaran tidak diterima',
+      ]).toContain(reread.body.data.cancelledReason);
+    });
+
+    it('refuses receipt upload and buyer cancel in the wrong state', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post(`/orders/${order.id}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.CONFLICT);
+
+      await request(server())
+        .post(`/orders/${order.id}/cancel`)
+        .set('authorization', auth)
+        .send({})
+        .expect(HttpStatus.CONFLICT);
+
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', adminAuth)
+        .send({ orderNumber: order.orderNumber, pickupCode: 'WRONG1' })
+        .expect(HttpStatus.NOT_FOUND);
+    });
+
+    it('pauses and reopens checkout through settings', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ checkoutEnabled: false })
+        .expect(HttpStatus.OK);
+
+      const paused = await request(server())
+        .get('/admin/settings')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(paused.body.data.checkoutEnabled).toBe(false);
+
+      const refused = await checkout(auth).expect(
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+
+      expect(refused.body.error.code).toBe('SERVICE_UNAVAILABLE');
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ checkoutEnabled: true })
+        .expect(HttpStatus.OK);
+
+      await checkout(auth).expect(HttpStatus.CREATED);
+    });
+
+    it('exports orders as CSV with filters', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      const all = await request(server())
+        .get('/admin/orders/export')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(all.headers['content-type']).toContain('text/csv');
+      expect(all.text).toContain(
+        'order_number,status,buyer_email,buyer_name,payment_method,subtotal,shipping_fee,total,created_at',
+      );
+      expect(all.text).toContain(order.orderNumber);
+      expect(all.text).toContain('buyer@example.com');
+
+      const filtered = await request(server())
+        .get('/admin/orders/export?status=paid')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(filtered.text).not.toContain(order.orderNumber);
+
+      await request(server())
+        .get('/admin/orders/export?month=20xx-13')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+
+      const buyer = await signUp({ email: 'csv-buyer@example.com' });
+
+      await request(server())
+        .get('/admin/orders/export')
+        .set('authorization', `Bearer ${buyer.tokens.accessToken}`)
+        .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('applies a voucher and counts the single use', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      const created = (
+        await request(server())
+          .post('/admin/vouchers')
+          .set('authorization', adminAuth)
+          .send({ code: 'hemat10', percentOff: 10, maxUses: 1 })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      expect(created.code).toBe('HEMAT10');
+
+      const refill = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 2 })
+          .expect(HttpStatus.OK);
+
+      const order = (
+        await checkout(auth, { voucherCode: 'hemat10' }).expect(
+          HttpStatus.CREATED,
+        )
+      ).body.data;
+
+      expect(order.voucherCode).toBe('HEMAT10');
+      expect(order.subtotal).toBe(298000);
+      expect(order.discountAmount).toBe(29800);
+      expect(order.total).toBe(298000 - 29800);
+
+      await refill();
+      await checkout(auth, { voucherCode: 'HEMAT10' }).expect(
+        HttpStatus.CONFLICT,
+      );
+    });
+
+    it('refuses unknown and inactive vouchers', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+
+      await checkout(auth, { voucherCode: 'NOPE' }).expect(
+        HttpStatus.NOT_FOUND,
+      );
+
+      const voucher = (
+        await request(server())
+          .post('/admin/vouchers')
+          .set('authorization', adminAuth)
+          .send({ code: 'OFF', amountOff: 5000 })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      await request(server())
+        .patch(`/admin/vouchers/${voucher.id}`)
+        .set('authorization', adminAuth)
+        .send({ isActive: false })
+        .expect(HttpStatus.OK);
+
+      await checkout(auth, { voucherCode: 'OFF' }).expect(HttpStatus.NOT_FOUND);
+    });
+
+    it('refuses a voucher deactivated after resolve but before consume', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      const voucher = (
+        await request(server())
+          .post('/admin/vouchers')
+          .set('authorization', adminAuth)
+          .send({ code: 'FLIP', amountOff: 5000 })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      const refill = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 2 })
+          .expect(HttpStatus.OK);
+
+      const ordersService = testApp.app.get(OrdersService);
+      const vouchers = testApp.app.get(VouchersService);
+      const spy = vi.spyOn(vouchers, 'consumeIn');
+
+      spy.mockImplementationOnce(async (db, code) => {
+        await request(server())
+          .patch(`/admin/vouchers/${voucher.id}`)
+          .set('authorization', adminAuth)
+          .send({ isActive: false })
+          .expect(HttpStatus.OK);
+
+        return VouchersService.prototype.consumeIn.call(vouchers, db, code);
+      });
+
+      await checkout(auth, { voucherCode: 'FLIP' }).expect(HttpStatus.CONFLICT);
+
+      spy.mockRestore();
+      await refill();
+
+      const listed = await request(server())
+        .get('/orders')
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(listed.body.data).toHaveLength(0);
+      void ordersService;
+    });
+
+    it('rescues a gateway order paid at the provider before expiry', async () => {
+      const { auth, variantId } = await prepare({ stock: 9, quantity: 2 });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await testApp.db
+        .update(orders)
+        .set({
+          paymentMethod: 'pakasir:qris',
+          paymentReference: 'txn-rescue-1',
+          createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000),
+        })
+        .where(eq(orders.id, order.id));
+
+      const calls: string[] = [];
+      setFetchForTests(async (url) => {
+        calls.push(String(url));
+        return {
+          ok: true,
+          json: async () => ({
+            txn_id: 'txn-rescue-1',
+            order_id: order.orderNumber,
+            amount: order.total,
+            is_sandbox: true,
+            status: 'completed',
+            completed_at: new Date().toISOString(),
+          }),
+        } as Response;
+      });
+
+      try {
+        const expiry = testApp.app.get(OrderExpiryService);
+        await expiry.expireUnpaidOrders();
+      } finally {
+        setFetchForTests(null);
+      }
+
+      // Reference: https://pakasir.com/p/transaction-status, Endpoint.
+      expect(calls.some((url) => url.includes('/txn-rescue-1'))).toBe(true);
+
+      const reread = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.status).toBe('paid');
+      expect(await stockOf(variantId)).toBe(7);
+    });
+
+    it('leaves a gateway order alone when the provider says pending', async () => {
+      const { auth } = await prepare();
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await testApp.db
+        .update(orders)
+        .set({
+          paymentMethod: 'pakasir:qris',
+          paymentReference: 'txn-pending-1',
+          createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000),
+        })
+        .where(eq(orders.id, order.id));
+
+      setFetchForTests(
+        async () =>
+          ({
+            ok: true,
+            json: async () => ({
+              txn_id: 'txn-pending-1',
+              order_id: order.orderNumber,
+              amount: order.total,
+              is_sandbox: true,
+              status: 'pending',
+              completed_at: null,
+            }),
+          }) as Response,
+      );
+
+      try {
+        const expiry = testApp.app.get(OrderExpiryService);
+        await expiry.expireUnpaidOrders();
+      } finally {
+        setFetchForTests(null);
+      }
+
+      const reread = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(reread.body.data.status).toBe('pending_payment');
+    });
+
+    it('refuses order access without a token', async () => {
+      await request(server()).get('/orders').expect(HttpStatus.UNAUTHORIZED);
+      await request(server())
+        .post('/orders')
+        .send({ shippingMethod: 'pickup' })
+        .expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it('answers 404 for unknown order ids on every route', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const missing = '2a3f1c9e-0000-4000-8000-000000000000';
+
+      await request(server())
+        .get(`/orders/${missing}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .post(`/orders/${missing}/cancel`)
+        .set('authorization', auth)
+        .send({})
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .post(`/orders/${missing}/receipt`)
+        .set('authorization', auth)
+        .attach('file', tinyPng(), 'bukti.png')
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .get(`/admin/orders/${missing}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .post(`/admin/orders/${missing}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.NOT_FOUND);
+
+      await request(server())
+        .post(`/admin/orders/${missing}/cancel`)
+        .set('authorization', adminAuth)
+        .send({ reason: 'Tidak ada' })
+        .expect(HttpStatus.NOT_FOUND);
+    });
+
+    it('refuses admin writes on a completed order', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      const completed = (
+        await request(server())
+          .post('/admin/orders/verify-pickup')
+          .set('authorization', adminAuth)
+          .send({
+            orderNumber: order.orderNumber,
+            pickupCode: (
+              await request(server())
+                .get(`/orders/${order.id}`)
+                .set('authorization', auth)
+                .expect(HttpStatus.OK)
+            ).body.data.pickupCode,
+          })
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(completed.status).toBe('completed');
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/cancel`)
+        .set('authorization', adminAuth)
+        .send({ reason: 'Sudah selesai' })
+        .expect(HttpStatus.CONFLICT);
+
+      await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.CONFLICT);
+    });
+  });
+});

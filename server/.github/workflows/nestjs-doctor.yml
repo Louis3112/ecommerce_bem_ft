@@ -1,0 +1,44 @@
+name: nestjs-doctor
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push supersedes the review of the old one; no stacking comments.
+concurrency:
+  group: nestjs-doctor-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  pull-requests: write
+  statuses: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: bun install --frozen-lockfile
+        working-directory: server
+
+      - name: Review changed code
+        uses: RoloBits/nestjs-doctor@v1
+        with:
+          directory: server
+          scope: changed
+          # Reporter only: comments but never fails. Gating waits until the
+          # known false positives (env names read as secrets, boot-time sync
+          # I/O, async passthroughs) are suppressed in-tree.
+          blocking: none
+          # Uncomment to gate:
+          # blocking: error
+          # min-score: 80

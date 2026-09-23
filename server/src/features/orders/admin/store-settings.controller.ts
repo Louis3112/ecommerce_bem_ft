@@ -1,0 +1,54 @@
+import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Roles } from '@/shared/auth/auth.decorators.js';
+import {
+  ApiDataResponse,
+  ApiStandardErrors,
+} from '@/shared/http/response.decorators.js';
+import { PaymentRegistry } from '@/platform/payments/payment-registry.js';
+import { SettingsService } from '@/platform/settings/settings.service.js';
+import {
+  StoreSettingsDto,
+  UpdateStoreSettingsDto,
+} from '../dto/store-settings.dto.js';
+
+@ApiTags('admin')
+@Roles('admin')
+@Controller('admin/settings')
+export class StoreSettingsController {
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly registry: PaymentRegistry,
+  ) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Effective store settings, with env fallbacks' })
+  @ApiDataResponse(StoreSettingsDto, { description: 'Current settings' })
+  @ApiStandardErrors()
+  async get(): Promise<StoreSettingsDto> {
+    const values = await this.settings.all();
+
+    return {
+      unpaidOrderTtlHours: values.unpaid_order_ttl_hours,
+      passwordResetTtlMinutes: values.password_reset_ttl_minutes,
+      paymentProviders: await this.registry.enabled(),
+      checkoutEnabled: await this.settings.checkoutEnabled(),
+    };
+  }
+
+  @Patch()
+  @ApiOperation({
+    summary: 'Change the store settings',
+    description:
+      'Partial: only the fields sent are written. The next sweep and the next reset link use the new values.',
+  })
+  @ApiDataResponse(StoreSettingsDto, { description: 'Updated settings' })
+  @ApiStandardErrors()
+  async update(
+    @Body() body: UpdateStoreSettingsDto,
+  ): Promise<StoreSettingsDto> {
+    await this.settings.updateFrom(body, this.registry);
+
+    return this.get();
+  }
+}

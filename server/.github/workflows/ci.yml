@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # The e2e suite creates and migrates its own database on this server, so the
+    # service only has to exist with matching credentials.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: fp_manpro
+          POSTGRES_PASSWORD: fp_manpro
+          POSTGRES_DB: fp_manpro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fp_manpro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://fp_manpro:fp_manpro@localhost:5432/fp_manpro
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck, lint and format
+        run: bun run check
+
+      - name: Unit tests
+        run: bun run test
+
+      - name: E2E tests
+        run: bun run test:e2e

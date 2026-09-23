@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+.tmp
+uploads
+.git
+.github
+Dockerfile
+.dockerignore
+*.log
+.env
+.env.*
+*.tsbuildinfo
