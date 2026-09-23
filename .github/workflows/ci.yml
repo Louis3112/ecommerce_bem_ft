@@ -6,8 +6,11 @@ on:
   pull_request:
 
 jobs:
-  check:
+  ci-server:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
 
     # The e2e suite creates and migrates its own database on this server, so the
     # service only has to exist with matching credentials.
