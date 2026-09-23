@@ -50,7 +50,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      openobserve:
+      otel-collector:
         condition: service_started
     environment:
       NODE_ENV: production
@@ -84,9 +84,8 @@ services:
       UNPAID_ORDER_TTL_HOURS: ${UNPAID_ORDER_TTL_HOURS:-24}
       PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-60}
       OTEL_ENABLED: ${OTEL_ENABLED:-true}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://openobserve:5080/api/default/v1/traces
-      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://openobserve:5080/api/default/v1/logs
-      OTEL_EXPORTER_OTLP_HEADERS: ${OO_BASIC_AUTH:?set OO_BASIC_AUTH, base64 of email:password}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - '${API_PORT:-3000}:3000'
     volumes:
@@ -113,9 +112,24 @@ services:
     volumes:
       - openobserve-data:/data
 
+  otel-collector:
+    profiles: ['deploy', 'observe']
+    image: otel/opentelemetry-collector-contrib:latest
+    restart: unless-stopped
+    command: ['--config=/etc/otel-collector-config.yaml']
+    environment:
+      OO_BASIC_AUTH: ${OO_BASIC_AUTH:?set OO_BASIC_AUTH, base64 of "email:password"}
+    volumes:
+      - ./observability/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - '${OTEL_HTTP_PORT:-4318}:4318'
+    depends_on:
+      openobserve:
+        condition: service_started
+
   watchtower:
     profiles: ['deploy']
-    image: containrrr/watchtower:latest
+    image: nickfedor/watchtower:latest
     restart: unless-stopped
     command: --label-enable --interval 300 --cleanup
     volumes:
