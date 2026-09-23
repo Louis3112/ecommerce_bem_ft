@@ -43,30 +43,50 @@ services:
   #   docker compose run --rm api node dist/main --help   # or run migrations from the repo
   api:
     profiles: ['deploy']
-    image: ghcr.io/${GH_IMAGE_NAME:?set GH_IMAGE_NAME, e.g. louis3112/ecommerce_bem_ft-api}:latest
-    build:
-      context: ./server
+    image: ghcr.io/${GH_IMAGE_NAME:?set GH_IMAGE_NAME}:latest
     labels:
       - com.centurylinklabs.watchtower.enable=true
     restart: unless-stopped
-    env_file:
-      - ./server/.env
     depends_on:
       postgres:
         condition: service_healthy
-      otel-collector:
+      openobserve:
         condition: service_started
     environment:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgres://${POSTGRES_USER:-fp_manpro}:${POSTGRES_PASSWORD:-fp_manpro}@postgres:5432/${POSTGRES_DB:-fp_manpro}
-      # Local storage inside the container needs a volume, otherwise uploads
-      # vanish on every recreate. Object storage would remove the need.
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (openssl rand -hex 32)}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL_DAYS: ${JWT_REFRESH_TTL_DAYS:-30}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-http://localhost:3000/auth/google/callback}
+      PAYMENT_BANK_NAME: ${PAYMENT_BANK_NAME:-}
+      PAYMENT_ACCOUNT_NUMBER: ${PAYMENT_ACCOUNT_NUMBER:-}
+      PAYMENT_ACCOUNT_NAME: ${PAYMENT_ACCOUNT_NAME:-}
+      PAYMENT_INSTRUCTIONS: ${PAYMENT_INSTRUCTIONS:-}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      PAKASIR_SLUG: ${PAKASIR_SLUG:-}
+      PAKASIR_API_KEY: ${PAKASIR_API_KEY:-}
+      PAKASIR_WEBHOOK_SECRET: ${PAKASIR_WEBHOOK_SECRET:-}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       STORAGE_LOCAL_DIR: /app/uploads
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:3000/uploads}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-'FT UNESA Store <no-reply@localhost>'}
+      ADMIN_NOTIFICATION_EMAIL: ${ADMIN_NOTIFICATION_EMAIL:-}
+      UNPAID_ORDER_TTL_HOURS: ${UNPAID_ORDER_TTL_HOURS:-24}
+      PASSWORD_RESET_TTL_MINUTES: ${PASSWORD_RESET_TTL_MINUTES:-60}
       OTEL_ENABLED: ${OTEL_ENABLED:-true}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
-      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://openobserve:5080/api/default/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://openobserve:5080/api/default/v1/logs
+      OTEL_EXPORTER_OTLP_HEADERS: ${OO_BASIC_AUTH:?set OO_BASIC_AUTH, base64 of email:password}
     ports:
       - '${API_PORT:-3000}:3000'
     volumes:
@@ -93,19 +113,6 @@ services:
     volumes:
       - openobserve-data:/data
 
-  otel-collector:
-    profiles: ['deploy', 'observe']
-    image: otel/opentelemetry-collector-contrib:latest
-    restart: unless-stopped
-    command: ['--config=/etc/otel-collector-config.yaml']
-    volumes:
-      - ./observability/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
-    ports:
-      - '${OTEL_HTTP_PORT:-4318}:4318'
-    depends_on:
-      openobserve:
-        condition: service_started
-
   watchtower:
     profiles: ['deploy']
     image: containrrr/watchtower:latest
@@ -113,7 +120,6 @@ services:
     command: --label-enable --interval 300 --cleanup
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ~/.docker/config.json:/config.json:ro
 
 volumes:
   postgres-data:

@@ -24,6 +24,7 @@ export function startTracing(): void {
     url:
       process.env.OTEL_EXPORTER_OTLP_ENDPOINT ??
       'http://localhost:4318/v1/traces',
+    headers: otlpHeadersFromEnv(),
   });
 
   const sdk = new NodeSDK({
@@ -46,6 +47,21 @@ export function startTracing(): void {
         .finally(() => process.kill(process.pid, signal));
     });
   }
+}
+
+function otlpHeadersFromEnv(): Record<string, string> | undefined {
+  const raw = process.env.OTEL_EXPORTER_OTLP_HEADERS;
+  if (!raw) {
+    return undefined;
+  }
+  const headers: Record<string, string> = {};
+  for (const pair of raw.split(',')) {
+    const index = pair.indexOf('=');
+    if (index > 0) {
+      headers[pair.slice(0, index).trim()] = pair.slice(index + 1).trim();
+    }
+  }
+  return headers;
 }
 
 export function traceRequestId(requestId: string): void {
