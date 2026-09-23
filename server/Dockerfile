@@ -22,6 +22,8 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+COPY --from=build --chown=node:node /app/drizzle ./drizzle
+COPY --from=build --chown=node:node /app/drizzle.config.ts ./drizzle.config.ts
 
 # The app writes uploads under /app/uploads, so the directory must belong to
 # the user the process runs as, not root.
@@ -35,4 +37,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT??3000)+'/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "dist/main"]
+CMD ["sh", "-c", "./node_modules/.bin/drizzle-kit migrate && exec node dist/main"]

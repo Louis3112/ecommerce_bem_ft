@@ -13,7 +13,9 @@ import {
 // tracing.js from main.ts is too late: the modules are already loaded and
 // the hooks never attach. Reference: https://github.com/oven-sh/bun/issues/3775
 const logExporter = new OTLPLogExporter({
-  url: 'http://localhost:4318/v1/logs',
+  url:
+    process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ??
+    'http://localhost:4318/v1/logs',
 });
 const loggerProvider = new LoggerProvider({
   processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],

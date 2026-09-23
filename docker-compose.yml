@@ -43,14 +43,19 @@ services:
   #   docker compose run --rm api node dist/main --help   # or run migrations from the repo
   api:
     profiles: ['deploy']
+    image: ghcr.io/${GH_IMAGE_NAME:?set GH_IMAGE_NAME, e.g. louis3112/ecommerce_bem_ft-api}:latest
     build:
       context: ./server
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
     restart: unless-stopped
     env_file:
       - ./server/.env
     depends_on:
       postgres:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -59,6 +64,9 @@ services:
       # vanish on every recreate. Object storage would remove the need.
       STORAGE_LOCAL_DIR: /app/uploads
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:3000/uploads}
+      OTEL_ENABLED: ${OTEL_ENABLED:-true}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
     ports:
       - '${API_PORT:-3000}:3000'
     volumes:
@@ -72,7 +80,7 @@ services:
   #   docker compose --profile observe up -d
   #   OTEL_ENABLED=true OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces bun run start:dev
   openobserve:
-    profiles: ['observe']
+    profiles: ['deploy', 'observe']
     image: openobserve/openobserve:latest
     restart: unless-stopped
     environment:
@@ -86,7 +94,7 @@ services:
       - openobserve-data:/data
 
   otel-collector:
-    profiles: ['observe']
+    profiles: ['deploy', 'observe']
     image: otel/opentelemetry-collector-contrib:latest
     restart: unless-stopped
     command: ['--config=/etc/otel-collector-config.yaml']
@@ -97,6 +105,15 @@ services:
     depends_on:
       openobserve:
         condition: service_started
+
+  watchtower:
+    profiles: ['deploy']
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    command: --label-enable --interval 300 --cleanup
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.docker/config.json:/config.json:ro
 
 volumes:
   postgres-data:

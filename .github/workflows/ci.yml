@@ -39,7 +39,7 @@ jobs:
       DATABASE_URL: postgres://fp_manpro:fp_manpro@localhost:5432/fp_manpro
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
