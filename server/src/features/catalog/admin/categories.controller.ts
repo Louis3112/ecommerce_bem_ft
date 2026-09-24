@@ -30,7 +30,7 @@ import {
 @ApiTags('admin')
 @Roles('admin')
 @Controller('admin/categories')
-export class CategoriesController {
+export class AdminCategoriesController {
   constructor(private readonly admin: CatalogAdminService) {}
 
   @Post()

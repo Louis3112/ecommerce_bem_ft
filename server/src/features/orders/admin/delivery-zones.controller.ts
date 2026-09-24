@@ -27,7 +27,7 @@ import { UuidParam } from '@/shared/http/uuid-param.dto.js';
 @ApiTags('admin')
 @Roles('admin')
 @Controller('admin/delivery-zones')
-export class DeliveryZonesController {
+export class AdminDeliveryZonesController {
   constructor(private readonly zones: DeliveryZonesService) {}
 
   @Get()

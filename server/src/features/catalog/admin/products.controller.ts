@@ -52,7 +52,7 @@ import {
 @ApiTags('admin')
 @Roles('admin')
 @Controller('admin/products')
-export class ProductsController {
+export class AdminProductsController {
   constructor(
     private readonly catalog: CatalogService,
     private readonly admin: CatalogAdminService,

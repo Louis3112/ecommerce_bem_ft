@@ -25,7 +25,10 @@ async function bootstrap(): Promise<void> {
     .setVersion(version)
     .addBearerAuth()
     .build();
-  const document = SwaggerModule.createDocument(app, config);
+  const document = SwaggerModule.createDocument(app, config, {
+    operationIdFactory: (controllerKey: string, methodKey: string) =>
+      `${controllerKey}_${methodKey}`,
+  });
 
   app.use('/api', apiReference({ content: document }));
 

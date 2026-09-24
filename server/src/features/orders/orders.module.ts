@@ -4,8 +4,8 @@ import { NotificationsModule } from '@/platform/notifications/notifications.modu
 import { PaymentsModule } from '@/platform/payments/payments.module.js';
 import { SettingsModule } from '@/platform/settings/settings.module.js';
 import { StorageModule } from '@/platform/storage/storage.module.js';
-import { DeliveryZonesController as AdminDeliveryZonesController } from './admin/delivery-zones.controller.js';
-import { OrdersController as AdminOrdersController } from './admin/orders.controller.js';
+import { AdminDeliveryZonesController } from './admin/delivery-zones.controller.js';
+import { AdminOrdersController } from './admin/orders.controller.js';
 import { OrdersAdminService } from './admin/orders.service.js';
 import { StoreSettingsController as AdminStoreSettingsController } from './admin/store-settings.controller.js';
 import { DeliveryZonesController } from './delivery-zones.controller.js';

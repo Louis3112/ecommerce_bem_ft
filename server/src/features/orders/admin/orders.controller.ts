@@ -36,7 +36,7 @@ import {
 @ApiTags('admin')
 @Roles('admin')
 @Controller('admin')
-export class OrdersController {
+export class AdminOrdersController {
   constructor(private readonly orders: OrdersAdminService) {}
 
   @Get('orders/export')
