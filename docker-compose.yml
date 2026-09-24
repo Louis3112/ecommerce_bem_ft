@@ -131,7 +131,7 @@ services:
     profiles: ['deploy']
     image: nickfedor/watchtower:latest
     restart: unless-stopped
-    command: --label-enable --interval 300 --cleanup
+    command: --label-enable --interval 300 --cleanup --debug
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 

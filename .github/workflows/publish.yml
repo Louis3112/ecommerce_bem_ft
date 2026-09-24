@@ -31,16 +31,3 @@ jobs:
           context: ./server
           push: true
           tags: ${{ env.IMAGE_NAME }}:latest
-
-      - name: Keep only the latest image
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          pkg="${GITHUB_REPOSITORY#*/}-api"
-          owner="${GITHUB_REPOSITORY_OWNER}"
-          keep=$(gh api "users/${owner}/packages/container/${pkg}/versions?per_page=1" --jq '.[0].id')
-          gh api "users/${owner}/packages/container/${pkg}/versions?per_page=100" --jq '.[].id' | while read -r id; do
-            if [ "${id}" != "${keep}" ]; then
-              gh api -X DELETE "users/${owner}/packages/container/${pkg}/versions/${id}" --silent
-            fi
-          done
