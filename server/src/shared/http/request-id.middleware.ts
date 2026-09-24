@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { traceRequestId } from '@/platform/logging/tracing.js';
+import { runWithRequestId } from '@/shared/http/request-store.js';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -22,8 +23,8 @@ export function requestIdMiddleware(
 
   (request as RequestWithId).requestId = requestId;
   response.setHeader(REQUEST_ID_HEADER, requestId);
-  // No-op when tracing is off: getActiveSpan returns undefined and the
-  // optional chain stops there, so prod pays one function call per request.
-  traceRequestId(requestId);
-  next();
+  runWithRequestId(requestId, () => {
+    traceRequestId(requestId);
+    next();
+  });
 }

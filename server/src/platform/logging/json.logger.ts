@@ -1,6 +1,7 @@
 import type { LoggerService } from '@nestjs/common';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
+import { currentRequestId } from '@/shared/http/request-store.js';
 
 function severityFor(level: string): SeverityNumber {
   switch (level) {
@@ -130,6 +131,9 @@ export class JsonLogger implements LoggerService {
       attributes: {
         level,
         context: context ?? 'App',
+        ...(currentRequestId()
+          ? { requestId: currentRequestId() as string }
+          : {}),
         ...(stack ? { stack: stack.slice(0, 4000) } : {}),
       },
     });

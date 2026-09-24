@@ -2,6 +2,7 @@ import { logs } from '@opentelemetry/api-logs';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { resourceFromAttributes } from '@opentelemetry/resources';
 import {
   LoggerProvider,
   SimpleLogRecordProcessor,
@@ -25,13 +26,16 @@ function startInstrumentation(): void {
       'http://localhost:4318/v1/logs',
     headers: otlpHeaders,
   });
+  const resource = resourceFromAttributes({ 'service.name': 'ft-unesa-store' });
   const loggerProvider = new LoggerProvider({
+    resource,
     processors: [new SimpleLogRecordProcessor({ exporter: logExporter })],
   });
 
   logs.setGlobalLoggerProvider(loggerProvider);
 
   const sdk = new NodeSDK({
+    resource,
     serviceName: 'ft-unesa-store',
     traceExporter: new OTLPTraceExporter({
       url:
@@ -39,7 +43,14 @@ function startInstrumentation(): void {
         'http://localhost:4318/v1/traces',
       headers: otlpHeaders,
     }),
-    instrumentations: [getNodeAutoInstrumentations()],
+    instrumentations: [
+      getNodeAutoInstrumentations({
+        '@opentelemetry/instrumentation-http': {
+          ignoreIncomingRequestHook: (request) =>
+            request.url === '/health/ready',
+        },
+      }),
+    ],
   });
 
   sdk.start();
