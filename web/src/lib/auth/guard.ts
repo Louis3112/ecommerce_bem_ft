@@ -1,0 +1,23 @@
+import { redirect } from "@tanstack/react-router";
+import { useSession } from "../session/store";
+import { useMe } from "../api/hooks";
+
+export function requireAuth(returnTo: string): void {
+  if (!useSession.getState().refreshToken) {
+    throw redirect({ to: "/login", search: { returnTo } });
+  }
+}
+
+export function requireAdmin(returnTo: string): void {
+  requireAuth(returnTo);
+}
+
+export function useCurrentUser() {
+  const { refreshToken } = useSession();
+  return useMe(!!refreshToken);
+}
+
+export function useIsAdmin(): boolean {
+  const { data: user } = useCurrentUser();
+  return !!user && user.role === "admin";
+}
