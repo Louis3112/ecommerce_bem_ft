@@ -12,6 +12,7 @@ import {
   REQUEST_ID_HEADER,
 } from '@/shared/http/request-id.middleware.js';
 import { ResponseInterceptor } from '@/shared/http/response.interceptor.js';
+import { TracingInterceptor } from '@/shared/http/tracing.interceptor.js';
 import { createValidationPipe } from '@/shared/http/validation-pipe.factory.js';
 
 export function configureApp(app: INestApplication): void {
@@ -34,7 +35,10 @@ export function configureApp(app: INestApplication): void {
   app.use(requestIdMiddleware);
   app.use(requestLoggerMiddleware);
   app.useGlobalPipes(createValidationPipe());
-  app.useGlobalInterceptors(new ResponseInterceptor());
+  app.useGlobalInterceptors(
+    new TracingInterceptor(),
+    new ResponseInterceptor(),
+  );
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
 }

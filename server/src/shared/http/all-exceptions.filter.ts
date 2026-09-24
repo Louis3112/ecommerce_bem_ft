@@ -1,5 +1,6 @@
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { inspect } from 'node:util';
 import type { Response } from 'express';
 import type {
@@ -33,6 +34,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = context.getResponse<Response>();
     const request = context.getRequest<RequestWithId>();
     const error = normalizeException(exception);
+    recordSpanException(exception, error);
 
     if (
       error.status >= HttpStatus.INTERNAL_SERVER_ERROR ||
@@ -66,6 +68,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const envelope: ApiErrorResponseDto = { error: body };
     response.status(error.status).json(envelope);
+  }
+}
+
+function recordSpanException(exception: unknown, error: NormalizedError): void {
+  const span = trace.getActiveSpan();
+
+  if (!span) {
+    return;
+  }
+
+  span.setAttribute('app.error.code', error.code);
+  span.setAttribute('app.error.status', error.status);
+
+  if (exception instanceof Error) {
+    span.recordException(exception);
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+  } else {
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+    span.addEvent('exception', { 'exception.message': inspect(exception) });
   }
 }
 
