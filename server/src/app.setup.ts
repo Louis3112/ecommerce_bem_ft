@@ -16,15 +16,35 @@ import { TracingInterceptor } from '@/shared/http/tracing.interceptor.js';
 import { createValidationPipe } from '@/shared/http/validation-pipe.factory.js';
 
 export function configureApp(app: INestApplication): void {
-  const corsOrigins = parseOrigins(
-    app.get(ConfigService).get<string>('CORS_ORIGINS') ?? '',
-  );
+  const rawOrigins = app.get(ConfigService).get<string>('CORS_ORIGINS') ?? '';
+  const allowAll = rawOrigins.trim() === '*';
+  const corsOrigins = allowAll ? [] : parseOrigins(rawOrigins);
 
-  if (corsOrigins.length > 0) {
+  if (allowAll) {
+    // Reflect the requester: any local port or LAN device works in dev without
+    // maintaining an allowlist. Safe because auth is a bearer JWT (no cookies),
+    // so the wildcard+credentials browser rejection never applies.
+    app.enableCors({
+      origin: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'content-type',
+        'authorization',
+        REQUEST_ID_HEADER,
+        'idempotency-key',
+      ],
+      exposedHeaders: [REQUEST_ID_HEADER],
+    });
+  } else if (corsOrigins.length > 0) {
     app.enableCors({
       origin: corsOrigins,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['content-type', REQUEST_ID_HEADER, 'idempotency-key'],
+      allowedHeaders: [
+        'content-type',
+        'authorization',
+        REQUEST_ID_HEADER,
+        'idempotency-key',
+      ],
       exposedHeaders: [REQUEST_ID_HEADER],
     });
   }
