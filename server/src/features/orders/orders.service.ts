@@ -72,6 +72,17 @@ interface CartLine {
   productStatus: string;
 }
 
+function asPaymentAction(value: unknown): Record<string, string> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[0] === 'string' && typeof entry[1] === 'string',
+  );
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
 @Injectable()
 export class OrdersService {
   private readonly logger = new Logger(OrdersService.name);
@@ -128,7 +139,6 @@ export class OrdersService {
 
     const zone = await this.resolveZone(input);
     const paymentMethod = await this.resolvePaymentMethod(input.paymentMethod);
-    let gatewayAction: Record<string, string> | null = null;
     let gatewayFee = 0;
 
     const orderId = await this.db.transaction(async (tx) => {
@@ -270,7 +280,7 @@ export class OrdersService {
         const orderNumber = formatOrderNumber(sequenceValue);
 
         try {
-          const { txnId, action } = await this.pakasir.initiateIn(
+          const { action } = await this.pakasir.initiateIn(
             tx,
             created.id,
             orderNumber,
@@ -278,17 +288,17 @@ export class OrdersService {
             total,
           );
 
-          await tx
-            .update(orders)
-            .set({ paymentReference: txnId, updatedAt: new Date() })
-            .where(eq(orders.id, created.id));
-
-          gatewayAction = Object.fromEntries(
+          const gatewayAction: Record<string, string> = Object.fromEntries(
             Object.entries(action).filter(
               (entry): entry is [string, string] =>
                 typeof entry[1] === 'string',
             ),
           );
+
+          await tx
+            .update(orders)
+            .set({ paymentAction: gatewayAction, updatedAt: new Date() })
+            .where(eq(orders.id, created.id));
         } catch (error) {
           if (error instanceof ApiException) {
             throw error;
@@ -350,10 +360,6 @@ export class OrdersService {
     }
 
     const order = await this.getOwnOrder(user.id, orderId);
-
-    if (gatewayAction) {
-      order.paymentAction = gatewayAction;
-    }
 
     await notifySafely(
       this.logger,
@@ -857,7 +863,10 @@ export class OrdersService {
         order.status,
         toPaymentMethod(order.paymentMethod),
       ),
-      paymentAction: null,
+      paymentAction:
+        order.status === 'pending_payment'
+          ? asPaymentAction(order.paymentAction)
+          : null,
     };
   }
 

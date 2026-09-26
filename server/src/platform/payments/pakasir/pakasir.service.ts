@@ -180,10 +180,22 @@ export class PakasirService {
     // Reference: https://pakasir.com/p/create-transaction, Response.
     // payment_link answers {txn_id, payment_link}; every other method
     // answers {txn_id, qr_string|va_number, expired_at, ...}.
+    // The hosted page's "back to merchant" button follows browser history by
+    // default; ?redirect= sends the buyer to their order instead. Skipped
+    // when FRONTEND_URL is unset, the plain link still works.
+    const frontend = (this.config.get<string>('FRONTEND_URL') ?? '').replace(
+      /\/$/,
+      '',
+    );
+    const paymentLink = txn.payment_link
+      ? frontend !== ''
+        ? `${txn.payment_link}?redirect=${encodeURIComponent(`${frontend}/orders?open=${orderId}`)}`
+        : txn.payment_link
+      : undefined;
     return {
       txnId: txn.txn_id,
       action: {
-        ...(txn.payment_link ? { paymentLink: txn.payment_link } : {}),
+        ...(paymentLink ? { paymentLink } : {}),
         ...(txn.qr_string ? { qrString: txn.qr_string } : {}),
         ...(txn.va_number ? { vaNumber: txn.va_number } : {}),
         ...(txn.expired_at ? { expiredAt: txn.expired_at } : {}),

@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  json,
   pgEnum,
   pgSequence,
   pgTable,
@@ -61,6 +62,15 @@ export const orders = pgTable(
      */
     paymentReference: varchar('payment_reference', { length: 128 }),
     providerTotal: integer('provider_total'),
+    /**
+     * The gateway's answer at initiation (QR string, VA number, or payment
+     * link, plus expiry), so revisits render it without asking the provider
+     * again. Null for manual and once the order leaves pending_payment.
+     */
+    paymentAction: json('payment_action').$type<Record<
+      string,
+      string
+    > | null>(),
     deliveryZoneId: uuid('delivery_zone_id').references(
       () => deliveryZones.id,
       {
