@@ -48,6 +48,12 @@ export function isSettingKey(value: string): value is SettingKey {
 }
 
 export const CHECKOUT_ENABLED_KEY = 'checkout_enabled';
+export const DELIVERY_ENABLED_KEY = 'delivery_enabled';
+export const REQUIRE_EMAIL_VERIFICATION_KEY = 'require_email_verification';
+export const MANUAL_ENABLED_KEY = 'manual_enabled';
+export const MANUAL_BANK_NAME_KEY = 'manual_bank_name';
+export const MANUAL_ACCOUNT_NUMBER_KEY = 'manual_account_number';
+export const MANUAL_ACCOUNT_NAME_KEY = 'manual_account_name';
 
 export function parseCheckoutEnabled(value: string | undefined): boolean {
   return value === undefined || value !== 'false';

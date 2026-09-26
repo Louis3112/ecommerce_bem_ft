@@ -36,13 +36,14 @@ import { TokenService } from '@/features/auth/tokens/token.service.js';
 /** The public shape plus the one admin-only field. */
 function toManagedUserDto(user: UserRow): ManagedUserDto {
   const publicUser = toUserDto(user);
-  const { id, email, name, role, createdAt } = publicUser;
+  const { id, email, name, role, emailVerified, createdAt } = publicUser;
 
   return {
     id,
     email,
     name,
     role,
+    emailVerified,
     createdAt,
     disabledAt: user.disabledAt?.toISOString() ?? null,
   };

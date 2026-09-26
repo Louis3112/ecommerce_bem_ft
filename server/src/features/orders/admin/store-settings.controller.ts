@@ -27,12 +27,19 @@ export class StoreSettingsController {
   @ApiStandardErrors()
   async get(): Promise<StoreSettingsDto> {
     const values = await this.settings.all();
+    const bank = await this.settings.manualBank();
 
     return {
       unpaidOrderTtlHours: values.unpaid_order_ttl_hours,
       passwordResetTtlMinutes: values.password_reset_ttl_minutes,
       paymentProviders: await this.registry.enabled(),
       checkoutEnabled: await this.settings.checkoutEnabled(),
+      deliveryEnabled: await this.settings.deliveryEnabled(),
+      requireEmailVerification: await this.settings.requireEmailVerification(),
+      manualEnabled: await this.settings.manualEnabled(),
+      manualBankName: bank?.bankName ?? null,
+      manualAccountNumber: bank?.accountNumber ?? null,
+      manualAccountName: bank?.accountName ?? null,
     };
   }
 

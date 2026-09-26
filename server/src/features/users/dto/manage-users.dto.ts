@@ -38,6 +38,12 @@ export class ManagedUserDto {
 
   @ApiProperty({ example: '2026-02-14T09:30:00.000Z' })
   createdAt: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'True once the owner clicks the verification link',
+  })
+  emailVerified: boolean;
 }
 
 /** Used anywhere a route only needs a valid account id. */

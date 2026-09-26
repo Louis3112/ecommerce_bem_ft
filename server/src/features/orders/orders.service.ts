@@ -109,7 +109,10 @@ export class OrdersService {
       );
     }
 
-    if (account.emailVerifiedAt === null) {
+    if (
+      (await this.settings.requireEmailVerification()) &&
+      account.emailVerifiedAt === null
+    ) {
       throw ApiException.forbidden(
         'Verify your email before checking out, the link is in your inbox',
       );
@@ -779,28 +782,26 @@ export class OrdersService {
    * configured. Gateway orders never carry transfer details: their next step
    * comes from the provider, not from a bank account.
    */
-  paymentInstructions(
+  async paymentInstructions(
     status: OrderStatus,
     paymentMethod: PaymentMethod,
-  ): PaymentInstructionsDto | null {
+  ): Promise<PaymentInstructionsDto | null> {
     if (status !== 'pending_payment' || paymentMethod !== MANUAL_PROVIDER) {
       return null;
     }
 
-    const bankName = this.config.get<string>('PAYMENT_BANK_NAME');
-    const accountNumber = this.config.get<string>('PAYMENT_ACCOUNT_NUMBER');
-    const accountName = this.config.get<string>('PAYMENT_ACCOUNT_NAME');
+    const bank = await this.settings.manualBank();
 
-    if (!bankName || !accountNumber || !accountName) {
+    if (!bank) {
       return null;
     }
 
     const instructions = this.config.get<string>('PAYMENT_INSTRUCTIONS');
 
     return {
-      bankName,
-      accountNumber,
-      accountName,
+      bankName: bank.bankName,
+      accountNumber: bank.accountNumber,
+      accountName: bank.accountName,
       ...(instructions === undefined || instructions === ''
         ? {}
         : { instructions }),
@@ -852,7 +853,7 @@ export class OrdersService {
         quantity: item.quantity,
         lineTotal: item.lineTotal,
       })),
-      paymentInstructions: this.paymentInstructions(
+      paymentInstructions: await this.paymentInstructions(
         order.status,
         toPaymentMethod(order.paymentMethod),
       ),
@@ -881,6 +882,12 @@ export class OrdersService {
   ): Promise<{ id: string; name: string; fee: number } | undefined> {
     if (input.shippingMethod === 'pickup') {
       return undefined;
+    }
+
+    if (!(await this.settings.deliveryEnabled())) {
+      throw ApiException.badRequest(
+        'Delivery is turned off, choose pickup instead',
+      );
     }
 
     const zone = await this.zones.findActive(input.deliveryZoneId ?? '');

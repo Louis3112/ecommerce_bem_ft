@@ -12,6 +12,7 @@ import { DeliveryZonesController } from './delivery-zones.controller.js';
 import { DeliveryZonesService } from './delivery-zones.service.js';
 import { OrdersController } from './orders.controller.js';
 import { PaymentsController } from './payments.controller.js';
+import { StorefrontController } from './storefront.controller.js';
 import { PakasirWebhookController } from './admin/pakasir-webhook.controller.js';
 import { OrderNotificationsService } from './order-notifications.service.js';
 import { OrdersService } from './orders.service.js';
@@ -36,6 +37,7 @@ import { UsersModule } from '@/features/users/users.module.js';
     DeliveryZonesController,
     OrdersController,
     PaymentsController,
+    StorefrontController,
     PakasirWebhookController,
     VouchersController,
   ],

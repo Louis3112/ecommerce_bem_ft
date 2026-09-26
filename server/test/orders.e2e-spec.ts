@@ -728,6 +728,12 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
+        deliveryEnabled: true,
+        requireEmailVerification: true,
+        manualEnabled: true,
+        manualBankName: 'BCA',
+        manualAccountNumber: '1234567890',
+        manualAccountName: 'FT UNESA Store',
       });
 
       // Partial update: only the field sent is written.
@@ -742,6 +748,9 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
+        deliveryEnabled: true,
+        requireEmailVerification: true,
+        manualEnabled: true,
       });
 
       const reread = await request(server())

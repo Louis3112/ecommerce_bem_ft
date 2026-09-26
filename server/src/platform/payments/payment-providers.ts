@@ -64,9 +64,5 @@ export function serializeProviderList(names: string[]): string {
     .map((name) => toPaymentMethod(name.trim().toLowerCase()))
     .filter((name) => name !== '');
 
-  if (!cleaned.includes(toPaymentMethod(MANUAL_PROVIDER))) {
-    cleaned.unshift(toPaymentMethod(MANUAL_PROVIDER));
-  }
-
   return JSON.stringify([...new Set(cleaned)]);
 }

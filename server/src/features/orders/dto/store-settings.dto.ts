@@ -42,6 +42,45 @@ export class StoreSettingsDto {
     description: 'False pauses checkout with a 503; reads stay open',
   })
   checkoutEnabled: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'False hides the delivery option, checkout is pickup-only',
+  })
+  deliveryEnabled: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'False lets unverified emails check out',
+  })
+  requireEmailVerification: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'False hides manual transfer from checkout',
+  })
+  manualEnabled: boolean;
+
+  @ApiProperty({
+    example: 'BCA',
+    description: 'Transfer destination bank, null when unconfigured',
+    nullable: true,
+  })
+  manualBankName: string | null;
+
+  @ApiProperty({
+    example: '8212345678',
+    description: 'Transfer destination account number, null when unconfigured',
+    nullable: true,
+  })
+  manualAccountNumber: string | null;
+
+  @ApiProperty({
+    example: 'FT UNESA Store',
+    description: 'Transfer destination account holder, null when unconfigured',
+    nullable: true,
+  })
+  manualAccountName: string | null;
 }
 
 export class UpdateStoreSettingsDto {
@@ -89,4 +128,56 @@ export class UpdateStoreSettingsDto {
   @IsBoolean()
   @IsOptional()
   checkoutEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Set false for pickup-only checkout',
+  })
+  @IsBoolean()
+  @IsOptional()
+  deliveryEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Set false to let unverified emails check out',
+  })
+  @IsBoolean()
+  @IsOptional()
+  requireEmailVerification?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Set false to hide manual transfer; at least one method stays on',
+  })
+  @IsBoolean()
+  @IsOptional()
+  manualEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    example: 'BCA',
+    description: 'Transfer destination bank; empty clears it',
+  })
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  manualBankName?: string;
+
+  @ApiPropertyOptional({
+    example: '8212345678',
+    description: 'Transfer destination account number; empty clears it',
+  })
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  manualAccountNumber?: string;
+
+  @ApiPropertyOptional({
+    example: 'FT UNESA Store',
+    description: 'Transfer destination account holder; empty clears it',
+  })
+  @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  manualAccountName?: string;
 }

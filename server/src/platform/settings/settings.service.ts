@@ -3,8 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { sql } from 'drizzle-orm';
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
+import { ApiException } from '@/shared/http/exception.js';
 import {
   CHECKOUT_ENABLED_KEY,
+  DELIVERY_ENABLED_KEY,
+  MANUAL_ACCOUNT_NAME_KEY,
+  MANUAL_ACCOUNT_NUMBER_KEY,
+  MANUAL_BANK_NAME_KEY,
+  MANUAL_ENABLED_KEY,
+  REQUIRE_EMAIL_VERIFICATION_KEY,
   SETTING_DEFS,
   isSettingKey,
   parseCheckoutEnabled,
@@ -45,6 +52,60 @@ export class SettingsService {
     await this.setRaw(CHECKOUT_ENABLED_KEY, String(enabled));
 
     return enabled;
+  }
+
+  async deliveryEnabled(): Promise<boolean> {
+    return parseCheckoutEnabled(await this.getRaw(DELIVERY_ENABLED_KEY));
+  }
+
+  async setDeliveryEnabled(enabled: boolean): Promise<boolean> {
+    await this.setRaw(DELIVERY_ENABLED_KEY, String(enabled));
+
+    return enabled;
+  }
+
+  async requireEmailVerification(): Promise<boolean> {
+    return parseCheckoutEnabled(
+      await this.getRaw(REQUIRE_EMAIL_VERIFICATION_KEY),
+    );
+  }
+
+  async setRequireEmailVerification(required: boolean): Promise<boolean> {
+    await this.setRaw(REQUIRE_EMAIL_VERIFICATION_KEY, String(required));
+
+    return required;
+  }
+
+  async manualEnabled(): Promise<boolean> {
+    return parseCheckoutEnabled(await this.getRaw(MANUAL_ENABLED_KEY));
+  }
+
+  async setManualEnabled(enabled: boolean): Promise<boolean> {
+    await this.setRaw(MANUAL_ENABLED_KEY, String(enabled));
+
+    return enabled;
+  }
+
+  async manualBank(): Promise<{
+    bankName: string;
+    accountNumber: string;
+    accountName: string;
+  } | null> {
+    const bankName =
+      (await this.getRaw(MANUAL_BANK_NAME_KEY)) ??
+      this.config.get<string>('PAYMENT_BANK_NAME');
+    const accountNumber =
+      (await this.getRaw(MANUAL_ACCOUNT_NUMBER_KEY)) ??
+      this.config.get<string>('PAYMENT_ACCOUNT_NUMBER');
+    const accountName =
+      (await this.getRaw(MANUAL_ACCOUNT_NAME_KEY)) ??
+      this.config.get<string>('PAYMENT_ACCOUNT_NAME');
+
+    if (!bankName || !accountNumber || !accountName) {
+      return null;
+    }
+
+    return { bankName, accountNumber, accountName };
   }
 
   async getRaw(key: string): Promise<string | undefined> {
@@ -122,10 +183,19 @@ export class SettingsService {
       passwordResetTtlMinutes?: number;
       paymentProviders?: string[];
       checkoutEnabled?: boolean;
+      deliveryEnabled?: boolean;
+      requireEmailVerification?: boolean;
+      manualEnabled?: boolean;
+      manualBankName?: string;
+      manualAccountNumber?: string;
+      manualAccountName?: string;
     },
     // Structural, not PaymentRegistry: importing it would point the edge
     // settings→payments, recreating the cycle the registry was split to avoid.
-    registry: { setEnabled(names: string[]): Promise<unknown> },
+    registry: {
+      setEnabled(names: string[]): Promise<unknown>;
+      enabled(): Promise<string[]>;
+    },
   ): Promise<void> {
     if (body.unpaidOrderTtlHours !== undefined) {
       await this.set('unpaid_order_ttl_hours', body.unpaidOrderTtlHours);
@@ -136,6 +206,47 @@ export class SettingsService {
         'password_reset_ttl_minutes',
         body.passwordResetTtlMinutes,
       );
+    }
+
+    if (body.deliveryEnabled !== undefined) {
+      await this.setDeliveryEnabled(body.deliveryEnabled);
+    }
+
+    if (body.requireEmailVerification !== undefined) {
+      await this.setRequireEmailVerification(body.requireEmailVerification);
+    }
+
+    const manual =
+      body.manualEnabled !== undefined
+        ? body.manualEnabled
+        : await this.manualEnabled();
+    const listed = (body.paymentProviders ?? (await registry.enabled())).map(
+      (name) => name.trim().toLowerCase(),
+    );
+    const effective = new Set(
+      listed.filter((name) => name !== '' && name !== 'manual'),
+    );
+    if (manual) {
+      effective.add('manual');
+    }
+    if (effective.size === 0) {
+      throw ApiException.badRequest('Keep at least one payment method enabled');
+    }
+
+    if (body.manualEnabled !== undefined) {
+      await this.setManualEnabled(body.manualEnabled);
+    }
+
+    if (body.manualBankName !== undefined) {
+      await this.setRaw(MANUAL_BANK_NAME_KEY, body.manualBankName);
+    }
+
+    if (body.manualAccountNumber !== undefined) {
+      await this.setRaw(MANUAL_ACCOUNT_NUMBER_KEY, body.manualAccountNumber);
+    }
+
+    if (body.manualAccountName !== undefined) {
+      await this.setRaw(MANUAL_ACCOUNT_NAME_KEY, body.manualAccountName);
     }
 
     if (body.paymentProviders !== undefined) {

@@ -10,8 +10,10 @@ import {
 
 /**
  * The settings key holding the enabled list. A JSON array of names, for
- * example `["manual"]` or `["manual","xendit"]`. Manual is force-included on
- * read when missing, so a bad write can never strand checkout with nothing.
+ * example `["manual"]` or `["manual","qris"]`. Manual rides along only while
+ * the manual_enabled flag is on, so turning it off hides transfer checkout.
+ * The PATCH guardrail (at least one method must stay on) is what keeps a bad
+ * write from stranding checkout with nothing, not force-inclusion here.
  */
 export const PAYMENT_PROVIDERS_SETTING = 'payment_providers';
 
@@ -28,10 +30,18 @@ export class PaymentRegistry {
     const stored = await this.settings.getRaw(PAYMENT_PROVIDERS_SETTING);
 
     if (stored === undefined) {
-      return [toPaymentMethod(MANUAL_PROVIDER)];
+      return (await this.settings.manualEnabled())
+        ? [toPaymentMethod(MANUAL_PROVIDER)]
+        : [];
     }
 
-    return parseProviderList(stored);
+    const methods = parseProviderList(stored);
+
+    if (await this.settings.manualEnabled()) {
+      return methods;
+    }
+
+    return methods.filter((name) => name !== MANUAL_PROVIDER);
   }
 
   async setEnabled(names: string[]): Promise<PaymentMethod[]> {
