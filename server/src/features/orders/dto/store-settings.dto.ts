@@ -62,6 +62,7 @@ export class StoreSettingsDto {
   manualEnabled: boolean;
 
   @ApiProperty({
+    type: String,
     example: 'BCA',
     description: 'Transfer destination bank, null when unconfigured',
     nullable: true,
@@ -69,6 +70,7 @@ export class StoreSettingsDto {
   manualBankName: string | null;
 
   @ApiProperty({
+    type: String,
     example: '8212345678',
     description: 'Transfer destination account number, null when unconfigured',
     nullable: true,
@@ -76,6 +78,7 @@ export class StoreSettingsDto {
   manualAccountNumber: string | null;
 
   @ApiProperty({
+    type: String,
     example: 'FT UNESA Store',
     description: 'Transfer destination account holder, null when unconfigured',
     nullable: true,
