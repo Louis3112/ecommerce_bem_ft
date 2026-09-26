@@ -13,6 +13,12 @@ export class StoreStatusDto {
     description: 'False hides the delivery option, checkout is pickup-only',
   })
   deliveryEnabled: boolean;
+
+  @ApiProperty({
+    example: true,
+    description: 'False lets unverified emails check out',
+  })
+  requireEmailVerification: boolean;
 }
 
 @ApiTags('store')
@@ -26,6 +32,9 @@ export class StorefrontController {
   @ApiDataResponse(StoreStatusDto, { description: 'Current flags' })
   @ApiStandardErrors()
   async status(): Promise<StoreStatusDto> {
-    return { deliveryEnabled: await this.settings.deliveryEnabled() };
+    return {
+      deliveryEnabled: await this.settings.deliveryEnabled(),
+      requireEmailVerification: await this.settings.requireEmailVerification(),
+    };
   }
 }
