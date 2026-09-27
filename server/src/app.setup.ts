@@ -6,6 +6,7 @@ import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from '@/shared/http/all-exceptions.filter.js';
+import { BodyLoggingInterceptor } from '@/shared/http/body-logging.interceptor.js';
 import { requestLoggerMiddleware } from '@/shared/http/request-logger.middleware.js';
 import {
   requestIdMiddleware,
@@ -58,6 +59,7 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalInterceptors(
     new TracingInterceptor(),
     new ResponseInterceptor(),
+    new BodyLoggingInterceptor(),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();

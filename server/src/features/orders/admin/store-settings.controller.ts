@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Body, Controller, Get, Logger, Patch } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '@/shared/auth/auth.decorators.js';
 import {
@@ -16,6 +16,8 @@ import {
 @Roles('admin')
 @Controller('admin/settings')
 export class StoreSettingsController {
+  private readonly logger = new Logger(StoreSettingsController.name);
+
   constructor(
     private readonly settings: SettingsService,
     private readonly registry: PaymentRegistry,
@@ -55,6 +57,7 @@ export class StoreSettingsController {
     @Body() body: UpdateStoreSettingsDto,
   ): Promise<StoreSettingsDto> {
     await this.settings.updateFrom(body, this.registry);
+    this.logger.log(`Settings changed: ${Object.keys(body).join(', ')}`);
 
     return this.get();
   }

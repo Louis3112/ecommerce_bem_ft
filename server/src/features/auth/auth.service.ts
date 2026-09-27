@@ -138,6 +138,9 @@ export class AuthService {
 
     if (stored.revokedAt !== null) {
       await this.tokens.revokeAllForUser(stored.userId);
+      this.logger.warn(
+        `Refresh replay for user ${stored.userId}: all sessions ended`,
+      );
       throw ApiException.unauthorized(
         'Refresh token was already used, all sessions ended',
       );

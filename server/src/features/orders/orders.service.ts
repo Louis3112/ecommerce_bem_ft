@@ -280,7 +280,7 @@ export class OrdersService {
         const orderNumber = formatOrderNumber(sequenceValue);
 
         try {
-          const { action } = await this.pakasir.initiateIn(
+          const { txnId, action } = await this.pakasir.initiateIn(
             tx,
             created.id,
             orderNumber,
@@ -299,11 +299,18 @@ export class OrdersService {
             .update(orders)
             .set({ paymentAction: gatewayAction, updatedAt: new Date() })
             .where(eq(orders.id, created.id));
+
+          this.logger.log(
+            `Gateway ${gatewayMethod} initiated for ${orderNumber} txn=${txnId}`,
+          );
         } catch (error) {
           if (error instanceof ApiException) {
             throw error;
           }
 
+          this.logger.warn(
+            `Gateway ${gatewayMethod} failed for ${orderNumber}: ${(error as Error).message}`,
+          );
           throw ApiException.serviceUnavailable(
             `Payment gateway is unreachable: ${(error as Error).message}`,
           );

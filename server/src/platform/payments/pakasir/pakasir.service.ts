@@ -208,12 +208,18 @@ export class PakasirService {
     const expected = this.config.get<string>('PAKASIR_WEBHOOK_SECRET') ?? '';
 
     if (expected === '' || secret !== expected) {
+      this.logger.debug(
+        `Webhook rejected for ${payload.txn_id}: bad or missing secret`,
+      );
       return null;
     }
 
     // Reference: https://pakasir.com/p/webhook. Delivery happens on success
     // only; anything else is ignored, never trusted as state.
     if (payload.status !== 'completed') {
+      this.logger.debug(
+        `Webhook ignored for ${payload.txn_id}: status ${payload.status}`,
+      );
       return null;
     }
 
@@ -230,6 +236,7 @@ export class PakasirService {
       .limit(1);
 
     if (!order) {
+      this.logger.debug(`Webhook ignored: unknown txn ${payload.txn_id}`);
       return null;
     }
 
@@ -251,6 +258,9 @@ export class PakasirService {
       order.status !== 'pending_payment' ||
       order.paymentMethod === MANUAL_PROVIDER
     ) {
+      this.logger.debug(
+        `Webhook ignored for ${payload.txn_id}: order ${order.status}`,
+      );
       return null;
     }
 
