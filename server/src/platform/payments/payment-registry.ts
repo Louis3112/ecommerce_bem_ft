@@ -37,11 +37,14 @@ export class PaymentRegistry {
 
     const methods = parseProviderList(stored);
 
-    if (await this.settings.manualEnabled()) {
-      return methods;
+    if (!(await this.settings.manualEnabled())) {
+      return methods.filter((name) => name !== MANUAL_PROVIDER);
     }
 
-    return methods.filter((name) => name !== MANUAL_PROVIDER);
+    if (!methods.includes(toPaymentMethod(MANUAL_PROVIDER))) {
+      methods.unshift(toPaymentMethod(MANUAL_PROVIDER));
+    }
+    return methods;
   }
 
   async setEnabled(names: string[]): Promise<PaymentMethod[]> {

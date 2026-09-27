@@ -1087,18 +1087,18 @@ describe('Orders (e2e)', () => {
       await request(server())
         .patch('/admin/settings')
         .set('authorization', adminAuth)
-        .send({ paymentProviders: ['manual', 'pakasir:qris'] })
+        .send({ paymentProviders: ['manual', 'pakasir:payment_link'] })
         .expect(HttpStatus.OK);
 
       const providers = await request(server())
         .get('/payments/providers')
         .expect(HttpStatus.OK);
 
-      expect(providers.body.data.providers).toContain('pakasir:qris');
+      expect(providers.body.data.providers).toContain('pakasir:payment_link');
 
       // No PAKASIR_* env in the suite, so initiate cannot run: 503 with a
       // clear message, and no order is created.
-      await checkout(auth, { paymentMethod: 'pakasir:qris' }).expect(
+      await checkout(auth, { paymentMethod: 'pakasir:payment_link' }).expect(
         HttpStatus.SERVICE_UNAVAILABLE,
       );
 
@@ -1108,6 +1108,30 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.OK);
 
       expect(listed.body.data).toHaveLength(0);
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual'] })
+        .expect(HttpStatus.OK);
+    });
+
+    it('normalizes retired per-method codes to the hosted link', async () => {
+      const { admin } = await prepare({});
+      const adminAuth = `Bearer ${admin}`;
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ paymentProviders: ['manual', 'pakasir:qris'] })
+        .expect(HttpStatus.OK);
+
+      const providers = await request(server())
+        .get('/payments/providers')
+        .expect(HttpStatus.OK);
+
+      expect(providers.body.data.providers).toContain('pakasir:payment_link');
+      expect(providers.body.data.providers).not.toContain('pakasir:qris');
 
       await request(server())
         .patch('/admin/settings')

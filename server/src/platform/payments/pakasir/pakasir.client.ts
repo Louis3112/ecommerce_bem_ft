@@ -19,8 +19,16 @@
 export const PAKASIR_API_BASE = 'https://app.pakasir.com';
 
 /** Reference: https://pakasir.com/p/create-transaction, Metode pembayaran. */
-export const PAKASIR_METHODS = [
-  'payment_link',
+export const PAKASIR_METHODS = ['payment_link'] as const;
+
+export type PakasirMethod = (typeof PAKASIR_METHODS)[number];
+
+/**
+ * Retired per-method codes. Checkout used to offer QRIS and VA inline;
+ * everything now goes through the hosted link. Still recognized so stored
+ * configs and in-flight checkouts normalize instead of breaking.
+ */
+const LEGACY_PAKASIR_METHODS = [
   'qris',
   'bri_va',
   'bni_va',
@@ -32,10 +40,18 @@ export const PAKASIR_METHODS = [
   'sampoerna_va',
 ] as const;
 
-export type PakasirMethod = (typeof PAKASIR_METHODS)[number];
-
 export function isPakasirMethod(value: string): value is PakasirMethod {
   return (PAKASIR_METHODS as readonly string[]).includes(value);
+}
+
+export function normalizePakasirMethod(value: string): PakasirMethod | null {
+  if (isPakasirMethod(value)) {
+    return value;
+  }
+  if ((LEGACY_PAKASIR_METHODS as readonly string[]).includes(value)) {
+    return 'payment_link';
+  }
+  return null;
 }
 
 /** Reference: https://pakasir.com/p/create-transaction, Response. */

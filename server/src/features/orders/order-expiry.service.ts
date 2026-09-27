@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
-import { and, eq, isNotNull, isNull, lt, ne } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { orders } from '@/platform/database/schema/orders.js';
 import { OrdersService } from './orders.service.js';
 import { OrdersAdminService } from './admin/orders.service.js';
@@ -136,11 +136,19 @@ export class OrderExpiryService {
   /**
    * Polls Pakasir for gateway orders nearing expiry and confirms the paid
    * ones before the sweep cancels them. Webhook is the fast path; this is
-   * the safety net for lost webhooks. Skipped entirely when unconfigured.
-   * One status call per order with a 4s gap: the documented per-txn limit
-   * (reference: https://pakasir.com/p/transaction-status, Rate Limit).
+   * the safety net for lost webhooks and the only path when the server
+   * has no public address for webhooks to reach. Recent pendings (last
+   * 2 hours) are included so buyers see confirmation within one sweep
+   * cycle instead of waiting until expiry. Skipped entirely when
+   * unconfigured. One status call per order with a 4s gap: the documented
+   * per-txn limit (reference: https://pakasir.com/p/transaction-status,
+   * Rate Limit).
    */
-  private async reconcileGateway(_now: Date, nudgeCutoff: Date): Promise<void> {
+  private async reconcileGateway(
+    _now: Date,
+    nudgeCutoff: Date,
+    now: Date = new Date(),
+  ): Promise<void> {
     if (!this.pakasir.isConfigured()) {
       return;
     }
@@ -151,13 +159,17 @@ export class OrderExpiryService {
       return;
     }
 
+    const recentCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
     const due = await this.db
       .select({ id: orders.id, reference: orders.paymentReference })
       .from(orders)
       .where(
         and(
           eq(orders.status, 'pending_payment'),
-          lt(orders.createdAt, nudgeCutoff),
+          or(
+            lt(orders.createdAt, nudgeCutoff),
+            gt(orders.createdAt, recentCutoff),
+          ),
           isNotNull(orders.paymentReference),
           ne(orders.paymentMethod, MANUAL_PROVIDER),
         ),
@@ -192,7 +204,9 @@ export class OrderExpiryService {
         );
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 4100));
+      if (process.env.NODE_ENV !== 'test') {
+        await new Promise((resolve) => setTimeout(resolve, 4100));
+      }
     }
 
     if (rescued > 0) {

@@ -8,7 +8,7 @@ import { MANUAL_PROVIDER } from '../payment-providers.js';
 import {
   cancelTransaction,
   createTransaction,
-  isPakasirMethod,
+  normalizePakasirMethod,
   paymentFee,
   type PakasirConfig,
   type PakasirMethod,
@@ -43,21 +43,10 @@ export class PakasirService {
     private readonly config: ConfigService,
   ) {}
 
-  /** Provider names this gateway offers, e.g. `pakasir:qris`. */
+  /** Provider names this gateway offers: the hosted link only. */
   static providerNames(): string[] {
     // Reference: https://pakasir.com/p/create-transaction, Metode pembayaran.
-    return [
-      'pakasir:payment_link',
-      'pakasir:qris',
-      'pakasir:bri_va',
-      'pakasir:bni_va',
-      'pakasir:cimb_niaga_va',
-      'pakasir:permata_va',
-      'pakasir:maybank_va',
-      'pakasir:bnc_va',
-      'pakasir:artha_graha_va',
-      'pakasir:sampoerna_va',
-    ];
+    return ['pakasir:payment_link'];
   }
 
   /**
@@ -96,11 +85,11 @@ export class PakasirService {
   static splitMethod(paymentMethod: string): PakasirMethod | null {
     const [prefix, method] = paymentMethod.split(':');
 
-    if (prefix !== 'pakasir' || !method || !isPakasirMethod(method)) {
+    if (prefix !== 'pakasir' || !method) {
       return null;
     }
 
-    return method;
+    return normalizePakasirMethod(method);
   }
 
   isConfigured(): boolean {

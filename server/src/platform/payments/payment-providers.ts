@@ -6,6 +6,8 @@
  * plain varchar precisely so `xendit` or `midtrans` need no schema change.
  */
 
+import { normalizePakasirMethod } from './pakasir/pakasir.client.js';
+
 /** Always present. The transfer-plus-receipt flow, no API involved. */
 export const MANUAL_PROVIDER = 'manual' as const;
 
@@ -32,17 +34,16 @@ export function manualProvider(): PaymentProviderInfo {
 }
 
 export function parseProviderList(raw: string): PaymentMethod[] {
-  const manual = toPaymentMethod(MANUAL_PROVIDER);
   let parsed: unknown;
 
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return [manual];
+    return [];
   }
 
   if (!Array.isArray(parsed)) {
-    return [manual];
+    return [];
   }
 
   const names = parsed
@@ -50,11 +51,20 @@ export function parseProviderList(raw: string): PaymentMethod[] {
       (entry): entry is string =>
         typeof entry === 'string' && entry.trim() !== '',
     )
-    .map(toPaymentMethod);
-
-  if (!names.includes(manual)) {
-    names.unshift(manual);
-  }
+    .map((entry) => {
+      const name = entry.trim().toLowerCase();
+      if (name === MANUAL_PROVIDER) {
+        return toPaymentMethod(MANUAL_PROVIDER);
+      }
+      if (name.startsWith('pakasir:')) {
+        const normalized = normalizePakasirMethod(
+          name.slice('pakasir:'.length),
+        );
+        return normalized ? toPaymentMethod(`pakasir:${normalized}`) : null;
+      }
+      return toPaymentMethod(name);
+    })
+    .filter((entry): entry is PaymentMethod => entry !== null);
 
   return [...new Set(names)];
 }

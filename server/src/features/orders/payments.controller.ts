@@ -1,4 +1,4 @@
-import { isPakasirMethod } from '@/platform/payments/pakasir/pakasir.client.js';
+import { normalizePakasirMethod } from '@/platform/payments/pakasir/pakasir.client.js';
 import { PakasirService } from '@/platform/payments/pakasir/pakasir.service.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 import { PaymentRegistry } from '@/platform/payments/payment-registry.js';
@@ -65,12 +65,13 @@ export class PaymentsController {
   @ApiDataResponse(FeePreviewDto, { description: 'Fee in rupiah' })
   @ApiStandardErrors()
   async feePreview(@Query() query: FeePreviewQuery): Promise<FeePreviewDto> {
-    if (!isPakasirMethod(query.method)) {
+    const method = normalizePakasirMethod(query.method);
+    if (!method) {
       throw ApiException.badRequest(
         `Unknown Pakasir method "${query.method}". Reference: https://pakasir.com/p/create-transaction, Metode pembayaran.`,
       );
     }
 
-    return { fee: await this.pakasir.feeFor(query.method, query.amount) };
+    return { fee: await this.pakasir.feeFor(method, query.amount) };
   }
 }
