@@ -6,8 +6,11 @@ interface AuthTokens {
 }
 
 interface SessionState extends AuthTokens {
+  /** True once a boot-time access-token restore has settled (success or fail). */
+  restored: boolean;
   setTokens: (tokens: AuthTokens) => void;
   clear: () => void;
+  markRestored: () => void;
 }
 
 const REFRESH_KEY = "ft-unesa.refreshToken";
@@ -19,6 +22,8 @@ function readPersistedRefresh(): string | null {
     return null;
   }
 }
+
+export { readPersistedRefresh };
 
 function persistRefresh(token: string | null): void {
   try {
@@ -35,12 +40,27 @@ function persistRefresh(token: string | null): void {
 export const useSession = create<SessionState>()((set) => ({
   accessToken: null,
   refreshToken: readPersistedRefresh(),
+  restored: false,
   setTokens: (tokens) => {
     persistRefresh(tokens.refreshToken);
-    set(tokens);
+    set({ ...tokens, restored: true });
   },
   clear: () => {
     persistRefresh(null);
-    set({ accessToken: null, refreshToken: null });
+    set({ accessToken: null, refreshToken: null, restored: true });
   },
+  markRestored: () => set({ restored: true }),
 }));
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== REFRESH_KEY) {
+      return;
+    }
+    if (event.newValue) {
+      useSession.setState({ refreshToken: event.newValue });
+    } else {
+      useSession.getState().clear();
+    }
+  });
+}

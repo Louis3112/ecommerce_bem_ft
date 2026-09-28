@@ -1,10 +1,16 @@
 import createClient, { type Middleware } from "openapi-fetch";
-import { clearSession, refreshAccessToken } from "../auth/refresh";
+import {
+  clearSession,
+  refreshAccessToken,
+  RefreshError,
+} from "../auth/refresh";
 import type { paths } from "./schema";
 import { useSession } from "../session/store";
 import { ApiError, type ApiErrorBody } from "./client";
 
 const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+
+export const apiBaseUrl = baseUrl;
 
 const authMiddleware: Middleware = {
   async onRequest({ request }) {
@@ -41,10 +47,11 @@ async function withRefresh(
 ): Promise<Response> {
   const response = await fetch(input, init);
 
-  if (
-    response.status !== 401 ||
-    (init?.headers as Record<string, string> | undefined)?.["x-retried"]
-  ) {
+  if (response.status !== 401) {
+    return response;
+  }
+
+  if (new Headers(init?.headers).get("x-retried")) {
     return response;
   }
 
@@ -54,8 +61,10 @@ async function withRefresh(
     headers.set("Authorization", `Bearer ${accessToken}`);
     headers.set("x-retried", "1");
     return await fetch(input, { ...init, headers });
-  } catch {
-    clearSession();
+  } catch (error) {
+    if (error instanceof RefreshError && error.kind === "unauthorized") {
+      clearSession();
+    }
     return response;
   }
 }

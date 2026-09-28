@@ -1,39 +1,46 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../fetch";
-import { unwrap } from "../envelope";
-import type { components } from "../schema";
-
-type AdminOrderItem = components["schemas"]["OrderSummaryDto"];
-type AdminOrderList = AdminOrderItem[];
-type AdminUserList = components["schemas"]["ManagedUserDto"][];
-
-export const adminKeys = {
-  orders: ["admin", "orders"] as const,
-  users: ["admin", "users"] as const,
-};
-
-export function useAdminOrders(enabled: boolean) {
-  return useQuery({
-    queryKey: adminKeys.orders,
-    queryFn: () => unwrap<AdminOrderList>(api.GET("/admin/orders")),
-    enabled,
-    staleTime: 30_000,
-  });
-}
-
-export function useAdminUsers(enabled: boolean) {
-  return useQuery({
-    queryKey: adminKeys.users,
-    queryFn: () => unwrap<AdminUserList>(api.GET("/admin/users")),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
-export function useInvalidateAdmin() {
-  const queryClient = useQueryClient();
-
-  return () => {
-    queryClient.invalidateQueries({ queryKey: ["admin"] });
-  };
-}
+export { adminKeys, useInvalidateAdmin } from "./admin/shared";
+export {
+  useAdminOrders,
+  useAdminOrder,
+  useConfirmPayment,
+  useUpdateOrderStatus,
+  useCancelOrderAdmin,
+  useVerifyPickup,
+} from "./admin/orders";
+export {
+  useAdminUsers,
+  useUpdateUserRole,
+  useDisableUser,
+  useEnableUser,
+  useDeleteUser,
+} from "./admin/users";
+export {
+  useAdminProducts,
+  useAdminProduct,
+  useCreateProduct,
+  useUpdateProduct,
+  useCreateVariant,
+  useUpdateVariant,
+  useDeleteVariant,
+  useUploadProductImage,
+  useCreateProductImage,
+  useUpdateProductImage,
+  useDeleteProductImage,
+} from "./admin/products";
+export {
+  useAdminCategories,
+  useCreateCategory,
+  useUpdateCategory,
+  useDeleteCategory,
+  useAdminZones,
+  useCreateZone,
+  useUpdateZone,
+  useDeleteZone,
+  useAdminVouchers,
+  useCreateVoucher,
+  useUpdateVoucher,
+  useDeleteVoucher,
+  useAdminSettings,
+  useUpdateSettings,
+} from "./admin/settings";
+export { useExportOrders } from "./admin/export";

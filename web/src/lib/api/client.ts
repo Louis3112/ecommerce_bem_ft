@@ -21,13 +21,3 @@ export class ApiError extends Error {
     this.requestId = body.requestId;
   }
 }
-
-export function fieldErrors(error: unknown): Record<string, string> {
-  if (error instanceof ApiError) {
-    return Object.fromEntries(
-      error.details.map((detail) => [detail.field, detail.message]),
-    );
-  }
-
-  return {};
-}

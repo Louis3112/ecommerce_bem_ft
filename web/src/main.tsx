@@ -2,6 +2,8 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource/anton";
+import "@fontsource-variable/archivo";
 import "./index.css";
 import { routeTree } from "./routeTree.gen";
 

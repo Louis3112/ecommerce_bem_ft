@@ -1,12 +1,20 @@
 import type { paths } from "./schema";
 
 export async function unwrap<T>(
-  promise: Promise<{ data?: { data?: T }; error?: unknown }>,
+  promise: Promise<{
+    data?: { data?: T };
+    error?: unknown;
+    response: Response;
+  }>,
 ): Promise<T> {
-  const { data, error } = await promise;
+  const { data, error, response } = await promise;
 
   if (error) {
     throw error;
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   if (!data || !("data" in data) || data.data === undefined) {

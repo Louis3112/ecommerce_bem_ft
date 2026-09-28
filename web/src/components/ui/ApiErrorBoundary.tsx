@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { ApiError } from "../../lib/api/client";
+import { friendlyError } from "../../lib/errors";
+import { PageContainer } from "./PageContainer";
 
 interface State {
   error: unknown;
@@ -23,26 +25,28 @@ export class ApiErrorBoundary extends Component<
     const error = this.state.error;
 
     return (
-      <div className="mx-auto max-w-5xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">Something went wrong</h1>
-        <p className="mt-2 text-sm text-zinc-600">
-          {error instanceof ApiError
-            ? error.message
-            : "An unexpected error occurred."}
-        </p>
-        {error instanceof ApiError && (
-          <p className="mt-1 font-mono text-xs text-zinc-500">
-            requestId: {error.requestId}
+      <PageContainer width="narrow">
+        <div className="py-8 text-center">
+          <h1 className="font-display text-3xl tracking-wide uppercase">
+            Ada yang tidak beres
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {friendlyError(error)}
           </p>
-        )}
-        <button
-          type="button"
-          onClick={() => this.setState({ error: null })}
-          className="mt-4 rounded-md border border-zinc-300 px-3 py-1 text-sm"
-        >
-          Try again
-        </button>
-      </div>
+          {error instanceof ApiError && error.requestId && (
+            <p className="mt-1 font-mono text-xs text-muted-foreground">
+              Kode: {error.requestId}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => this.setState({ error: null })}
+            className="mt-6 border border-border bg-volt px-6 py-2.5 text-xs font-bold tracking-widest text-volt-foreground uppercase transition-transform hover:-translate-y-0.5 active:scale-[0.97]"
+          >
+            Coba lagi
+          </button>
+        </div>
+      </PageContainer>
     );
   }
 }

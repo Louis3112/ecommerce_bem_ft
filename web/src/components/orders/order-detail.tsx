@@ -1,0 +1,290 @@
+import { useEffect, useRef } from "react";
+import { motion } from "framer-motion";
+import {
+  useOrder,
+  useUploadReceipt,
+  useCancelOrder,
+} from "../../lib/api/hooks";
+import { ApiError } from "../../lib/api/client";
+import { friendlyError } from "../../lib/errors";
+import { Button } from "../ui/button";
+import { formatIDR } from "../../lib/format";
+import { PaymentAction, asLabel } from "./payment-action";
+
+const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+function receiptUploadMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 409) {
+      return friendlyError(err, {
+        409: "Pesanan ini sudah berubah, bukti tak perlu lagi ya.",
+      });
+    }
+    if (err.status === 400 || err.status === 413 || err.status === 415) {
+      return friendlyError(err, {
+        400: "Pilih dulu foto bukti transfernya ya.",
+        413: "Fotonya kebesaran, maksimal 5MB ya.",
+        415: "Format foto harus JPG atau PNG ya.",
+      });
+    }
+  }
+  return friendlyError(err);
+}
+
+function cancelOrderMessage(err: unknown): string {
+  if (
+    err instanceof ApiError &&
+    err.status === 409 &&
+    (err.message ?? "").includes("can only be cancelled by the store")
+  ) {
+    return friendlyError(err, {
+      409: "Pesanan ini hanya bisa dibatalkan toko. Hubungi toko ya.",
+    });
+  }
+  return friendlyError(err, {
+    409: "Pesanan ini sudah nggak bisa dibatalkan.",
+  });
+}
+
+export function OrderDetail({ id }: { id: string }) {
+  const { data, isLoading, isError, error, refetch } = useOrder(id);
+  const upload = useUploadReceipt(id);
+  const cancel = useCancelOrder(id);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (
+      !data ||
+      data.status !== "pending_payment" ||
+      data.paymentMethod === "manual"
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void refetch();
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [data, refetch]);
+
+  if (isLoading) {
+    return <div className="mt-4 h-24 animate-pulse bg-muted/60" />;
+  }
+  if (isError) {
+    return (
+      <div className="mt-4 border border-border bg-card p-5 text-center">
+        <p className="text-sm font-bold">{friendlyError(error)}</p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="mt-3 border border-volt px-5 py-2 text-xs font-bold tracking-widest text-volt uppercase transition-colors hover:bg-volt hover:text-volt-foreground"
+        >
+          Coba lagi
+        </button>
+      </div>
+    );
+  }
+  if (!data) {
+    return null;
+  }
+
+  const instructions =
+    data.paymentInstructions &&
+    typeof data.paymentInstructions === "object" &&
+    "bankName" in data.paymentInstructions
+      ? data.paymentInstructions
+      : null;
+  const pickupCode = asLabel(data.pickupCode);
+  const receiptUrl = asLabel(data.receiptUrl);
+  const isManual = data.paymentMethod === "manual";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: "auto" }}
+      exit={{ opacity: 0, height: 0 }}
+      transition={{ duration: 0.35, ease: EASE }}
+      className="overflow-hidden"
+    >
+      <div className="mt-4 flex flex-col gap-6 border-t border-border pt-5">
+        <ul className="flex flex-col gap-2 text-sm">
+          {data.items.map((item) => (
+            <li key={item.variantSku} className="flex justify-between gap-4">
+              <span className="text-muted-foreground">
+                {item.productName}
+                {[asLabel(item.size), asLabel(item.color)].filter(Boolean)
+                  .length > 0 &&
+                  ` (${[asLabel(item.size), asLabel(item.color)].filter(Boolean).join(" / ")})`}{" "}
+                × {item.quantity}
+              </span>
+              <span className="font-bold whitespace-nowrap">
+                {formatIDR(item.lineTotal)}
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {data.status === "pending_payment" &&
+          data.paymentAction &&
+          typeof data.paymentAction === "object" &&
+          Object.keys(data.paymentAction).length > 0 && (
+            <PaymentAction action={data.paymentAction} />
+          )}
+
+        {!isManual &&
+          data.status === "pending_payment" &&
+          (data.paymentAction === null ||
+            data.paymentAction === undefined ||
+            (typeof data.paymentAction === "object" &&
+              Object.keys(data.paymentAction).length === 0)) && (
+            <div className="border border-border bg-card p-4">
+              <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                Bayar sekarang
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Info pembayaran pesanan ini tidak tersedia. Hubungi toko untuk
+                lanjut bayar ya.
+              </p>
+            </div>
+          )}
+
+        {instructions && data.status === "pending_payment" && (
+          <div className="border border-volt bg-volt/10 p-4">
+            <p className="text-xs font-bold tracking-[0.2em] text-volt uppercase">
+              Instruksi pembayaran
+            </p>
+            <p className="mt-2 font-display text-xl tracking-wide">
+              {String(instructions.bankName)} —{" "}
+              {String(instructions.accountNumber)}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              a.n. {String(instructions.accountName)}
+            </p>
+            {typeof instructions.instructions === "string" && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {instructions.instructions}
+              </p>
+            )}
+          </div>
+        )}
+
+        {isManual && !instructions && data.status === "pending_payment" && (
+          <div className="border border-border bg-card p-4">
+            <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+              Instruksi pembayaran
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Rekening toko belum tersedia. Hubungi toko untuk info transfer ya.
+            </p>
+          </div>
+        )}
+
+        {isManual && data.status === "pending_payment" && (
+          <div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) {
+                  upload.mutate(file);
+                }
+              }}
+            />
+            {receiptUrl ? (
+              <div className="border border-border bg-card p-4">
+                <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                  Bukti transfer
+                </p>
+                <a
+                  href={receiptUrl}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3 block w-fit border border-border"
+                >
+                  <img
+                    src={receiptUrl}
+                    alt="Bukti transfer"
+                    className="max-h-48 w-auto object-contain"
+                  />
+                </a>
+                <Button
+                  className="mt-4"
+                  size="sm"
+                  variant="outline"
+                  disabled={upload.isPending}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  {upload.isPending ? "Mengunggah…" : "Ganti bukti transfer"}
+                </Button>
+                {upload.isError && (
+                  <p className="mt-2 text-sm text-danger">
+                    {receiptUploadMessage(upload.error)}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                disabled={upload.isPending}
+                onClick={() => fileRef.current?.click()}
+              >
+                {upload.isPending ? "Mengunggah…" : "Unggah bukti transfer"}
+              </Button>
+            )}
+            {upload.isError && !receiptUrl && (
+              <p className="mt-2 text-sm text-danger">
+                {receiptUploadMessage(upload.error)}
+              </p>
+            )}
+          </div>
+        )}
+
+        {data.status === "pending_payment" && (
+          <div className="border-t border-border pt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={cancel.isPending || cancel.isSuccess}
+              onClick={() => {
+                if (window.confirm("Batalkan pesanan ini?")) {
+                  cancel.mutate({});
+                }
+              }}
+              className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+            >
+              {cancel.isPending
+                ? "Membatalkan…"
+                : cancel.isSuccess
+                  ? "Pesanan dibatalkan"
+                  : "Batalkan pesanan"}
+            </Button>
+            {cancel.isError && (
+              <p className="mt-2 text-sm text-danger">
+                {cancelOrderMessage(cancel.error)}
+              </p>
+            )}
+          </div>
+        )}
+
+        {pickupCode && (
+          <div className="border border-volt bg-volt p-4 text-volt-foreground">
+            <p className="text-xs font-bold tracking-[0.2em] uppercase">
+              Kode ambil di counter
+            </p>
+            <p className="mt-1 font-display text-3xl tracking-widest">
+              {pickupCode}
+            </p>
+          </div>
+        )}
+
+        {data.status === "cancelled" && asLabel(data.cancelledReason) && (
+          <p className="text-sm text-danger">
+            Alasan: {asLabel(data.cancelledReason)}
+          </p>
+        )}
+      </div>
+    </motion.div>
+  );
+}

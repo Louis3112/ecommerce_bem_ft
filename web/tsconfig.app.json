@@ -10,6 +10,10 @@
 
     /* Bundler mode */
     "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "ignoreDeprecations": "6.0",
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",

@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../fetch";
 import { cartKeys } from "./cart";
-import { unwrap, type MultipartBody, type PathBody } from "../envelope";
+import {
+  unwrap,
+  type MultipartBody,
+  type PathBody,
+  type PathQuery,
+} from "../envelope";
 import type { components } from "../schema";
 
 type OrderData = components["schemas"]["OrderDto"];
@@ -15,10 +20,17 @@ export const orderKeys = {
   detail: (id: string) => ["orders", id] as const,
 };
 
-export function useOrders() {
+export type OrderStatusFilter = NonNullable<PathQuery<"/orders">["status"]>;
+
+export function useOrders(status?: OrderStatusFilter) {
   return useQuery({
-    queryKey: orderKeys.list,
-    queryFn: () => unwrap<OrderListData>(api.GET("/orders")),
+    queryKey: [...orderKeys.list, status ?? "all"],
+    queryFn: () =>
+      unwrap<OrderListData>(
+        api.GET("/orders", {
+          params: { query: status ? { status } : {} },
+        }),
+      ),
     staleTime: 30_000,
   });
 }
@@ -37,13 +49,15 @@ export function useCheckout() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (body: CheckoutBody & { idempotencyKey: string }) =>
-      unwrap<CheckoutData>(
+    mutationFn: (body: CheckoutBody & { idempotencyKey: string }) => {
+      const { idempotencyKey, ...payload } = body;
+      return unwrap<CheckoutData>(
         api.POST("/orders", {
-          body,
-          params: { header: { "idempotency-key": body.idempotencyKey } },
+          body: payload,
+          params: { header: { "idempotency-key": idempotencyKey } },
         }),
-      ),
+      );
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: cartKeys.all });
       queryClient.invalidateQueries({ queryKey: orderKeys.list });

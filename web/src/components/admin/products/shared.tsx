@@ -1,0 +1,117 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { ApiError } from "../../../lib/api/client";
+import { friendlyError } from "../../../lib/errors";
+import type { components } from "../../../lib/api/schema";
+
+export type ProductSummary = components["schemas"]["ProductSummaryDto"];
+export type ProductDetail = components["schemas"]["ProductDetailDto"];
+export type Variant = components["schemas"]["VariantDto"];
+export type ProductPhoto = components["schemas"]["ProductImageDto"];
+export type ProductStatus = ProductDetail["status"];
+
+export const STATUS_ORDER: ProductStatus[] = ["draft", "published", "archived"];
+export const STATUS_LABEL: Record<ProductStatus, string> = {
+  draft: "Konsep",
+  published: "Aktif",
+  archived: "Diarsipkan",
+};
+export const NO_CATEGORY = "__none";
+
+export const LABEL =
+  "mb-1.5 block text-[11px] font-bold tracking-[0.2em] text-muted-foreground uppercase";
+export const FIELD =
+  "w-full rounded-none border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50";
+export const PANEL = "border border-border bg-card p-5";
+
+export function text(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function parseRupiah(raw: string): number | null {
+  const clean = raw.replace(/[^0-9]/g, "");
+  if (clean === "") return null;
+  const n = Number(clean);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export function parseStock(raw: string): number | null {
+  const clean = raw.replace(/[^0-9]/g, "");
+  if (clean === "") return null;
+  const n = Number(clean);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+export function refreshProducts(
+  queryClient: ReturnType<typeof useQueryClient>,
+) {
+  queryClient.invalidateQueries({ queryKey: ["products"] });
+  queryClient.invalidateQueries({ queryKey: ["admin"] });
+}
+
+export function productSaveError(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    error.status === 400 &&
+    error.message.includes("No category")
+  ) {
+    return friendlyError(error, {
+      400: "Kategorinya sudah dihapus. Pilih kategori lain.",
+    });
+  }
+  return friendlyError(error, {
+    400: "Periksa lagi isian produknya. Ada yang belum sesuai.",
+    409: "Nama atau SKU sudah dipakai produk lain. Gunakan yang lain.",
+  });
+}
+
+export function variantSaveError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409) {
+    if (
+      error.message.includes("already has a variant") ||
+      error.message.includes("size and colour") ||
+      error.message.includes("size and color")
+    ) {
+      return friendlyError(error, {
+        409: "Kombinasi ukuran dan warna ini sudah ada.",
+      });
+    }
+    return friendlyError(error, {
+      409: "SKU ini sudah dipakai. Gunakan SKU lain.",
+    });
+  }
+  return friendlyError(error, {
+    400: "Periksa lagi isian variannya. Ada yang belum sesuai.",
+    404: "Produknya sudah tidak ada. Muat ulang daftarnya.",
+  });
+}
+
+export function variantRowError(error: unknown): string {
+  return friendlyError(error, {
+    400: "Periksa lagi isian variannya. Ada yang belum sesuai.",
+    404: "Varian ini sudah tidak ada. Muat ulang daftarnya.",
+  });
+}
+
+export function photoError(error: unknown): string {
+  return friendlyError(error, {
+    400: "Periksa lagi isian fotonya. Ada yang belum sesuai.",
+    404: "Foto atau produknya sudah tidak ada. Muat ulang daftarnya.",
+  });
+}
+
+export function uploadError(error: unknown): string {
+  return friendlyError(error, {
+    400: "Pilih foto dulu.",
+    404: "Produknya sudah tidak ada. Muat ulang daftarnya.",
+    413: "Ukuran foto maksimal 5 MB. Pilih foto yang lebih kecil.",
+    415: "Gunakan foto JPG, PNG, WebP, atau AVIF saja.",
+    422: "Fotonya tidak bisa dibaca. Pilih foto lain.",
+  });
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="font-display text-lg tracking-wide uppercase">{children}</h3>
+  );
+}

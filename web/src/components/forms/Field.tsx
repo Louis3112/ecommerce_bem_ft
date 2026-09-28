@@ -11,10 +11,12 @@ export function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium">{label}</span>
+      <span className="mb-1.5 block text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+        {label}
+      </span>
       {children}
       {error && (
-        <span className="mt-1 block text-sm text-red-600">{error}</span>
+        <span className="mt-1.5 block text-sm text-danger">{error}</span>
       )}
     </label>
   );
