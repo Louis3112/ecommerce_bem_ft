@@ -1,8 +1,19 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '@/shared/auth/auth.decorators.js';
 import {
   ApiDataResponse,
+  ApiNoContentResponse,
   ApiStandardErrors,
 } from '@/shared/http/response.decorators.js';
 import { VouchersService } from '../vouchers.service.js';
@@ -14,6 +25,7 @@ import {
 } from '../dto/voucher.dto.js';
 
 const toDto = (row: {
+  id: string;
   code: string;
   percentOff: number | null;
   amountOff: number | null;
@@ -70,5 +82,18 @@ export class VouchersController {
     @Body() body: UpdateVoucherDto,
   ): Promise<VoucherDto> {
     return toDto(await this.vouchers.setActive(params.id, body.isActive));
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete a voucher',
+    description:
+      'Hard delete; orders keep no voucher reference, so history stays intact.',
+  })
+  @ApiNoContentResponse('Voucher deleted, no body is sent')
+  @ApiStandardErrors()
+  async remove(@Param() params: UuidParam): Promise<void> {
+    await this.vouchers.remove(params.id);
   }
 }

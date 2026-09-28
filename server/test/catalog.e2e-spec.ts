@@ -192,6 +192,56 @@ describe('Catalog (e2e)', () => {
       expect(second.body.data.slug).toBe('faculty-hoodie-2');
     });
 
+    it('renames a category and re-slugs it', async () => {
+      const token = await adminToken();
+      await request(server())
+        .post('/admin/categories')
+        .set('authorization', `Bearer ${token}`)
+        .send({ name: 'Apparel' })
+        .expect(HttpStatus.CREATED);
+
+      const [category] = (
+        await request(server()).get('/categories').expect(HttpStatus.OK)
+      ).body.data;
+
+      await request(server())
+        .patch(`/admin/categories/${category.id}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ name: 'Baju' })
+        .expect(HttpStatus.NO_CONTENT);
+
+      const [renamed] = (
+        await request(server()).get('/categories').expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(renamed).toMatchObject({ name: 'Baju', slug: 'baju' });
+    });
+
+    it('renaming a category to its own slug does not append a counter', async () => {
+      const token = await adminToken();
+      await request(server())
+        .post('/admin/categories')
+        .set('authorization', `Bearer ${token}`)
+        .send({ name: 'Apparel' })
+        .expect(HttpStatus.CREATED);
+
+      const [category] = (
+        await request(server()).get('/categories').expect(HttpStatus.OK)
+      ).body.data;
+
+      await request(server())
+        .patch(`/admin/categories/${category.id}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ name: 'Apparel', sortOrder: 5 })
+        .expect(HttpStatus.NO_CONTENT);
+
+      const [same] = (
+        await request(server()).get('/categories').expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(same).toMatchObject({ slug: 'apparel', sortOrder: 5 });
+    });
+
     it('refuses a second variant with the same size and colour', async () => {
       const token = await adminToken();
       const created = await createProduct(token).expect(HttpStatus.CREATED);

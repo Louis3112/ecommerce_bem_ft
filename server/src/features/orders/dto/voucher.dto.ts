@@ -13,6 +13,9 @@ import {
 } from 'class-validator';
 
 export class VoucherDto {
+  @ApiProperty({ example: '0f2a4c1e-3b6d-4c8f-9a1e-2d5b7c9e0f13' })
+  id: string;
+
   @ApiProperty({ example: 'HEMAT10' })
   code: string;
 

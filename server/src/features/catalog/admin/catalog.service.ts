@@ -65,6 +65,9 @@ export class CatalogAdminService {
       .update(categories)
       .set({
         ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.name === undefined
+          ? {}
+          : { slug: await this.uniqueCategorySlug(input.name, id) }),
         ...(input.sortOrder === undefined
           ? {}
           : { sortOrder: input.sortOrder }),
@@ -466,7 +469,10 @@ export class CatalogAdminService {
     });
   }
 
-  private async uniqueCategorySlug(value: string): Promise<string> {
+  private async uniqueCategorySlug(
+    value: string,
+    excludeId?: string,
+  ): Promise<string> {
     return ensureUniqueSlug(value, async (candidate) => {
       const [taken] = await this.db
         .select({ id: categories.id })
@@ -474,7 +480,7 @@ export class CatalogAdminService {
         .where(eq(categories.slug, candidate))
         .limit(1);
 
-      return taken !== undefined;
+      return taken !== undefined && taken.id !== excludeId;
     });
   }
 

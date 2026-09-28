@@ -136,4 +136,15 @@ export class VouchersService {
 
     return updated;
   }
+
+  async remove(id: string): Promise<void> {
+    const [deleted] = await this.db
+      .delete(vouchers)
+      .where(eq(vouchers.id, id))
+      .returning({ id: vouchers.id });
+
+    if (!deleted) {
+      throw ApiException.notFound(`No voucher with the id ${id}`);
+    }
+  }
 }
