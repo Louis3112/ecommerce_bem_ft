@@ -30,6 +30,7 @@ export class StoreSettingsController {
   async get(): Promise<StoreSettingsDto> {
     const values = await this.settings.all();
     const bank = await this.settings.manualBank();
+    const pickup = await this.settings.pickupInfo();
 
     return {
       unpaidOrderTtlHours: values.unpaid_order_ttl_hours,
@@ -42,6 +43,8 @@ export class StoreSettingsController {
       manualBankName: bank?.bankName ?? null,
       manualAccountNumber: bank?.accountNumber ?? null,
       manualAccountName: bank?.accountName ?? null,
+      pickupLocation: pickup.location,
+      pickupHours: pickup.hours,
     };
   }
 

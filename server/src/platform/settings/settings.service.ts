@@ -11,6 +11,8 @@ import {
   MANUAL_ACCOUNT_NUMBER_KEY,
   MANUAL_BANK_NAME_KEY,
   MANUAL_ENABLED_KEY,
+  PICKUP_HOURS_KEY,
+  PICKUP_LOCATION_KEY,
   REQUIRE_EMAIL_VERIFICATION_KEY,
   SETTING_DEFS,
   isSettingKey,
@@ -108,6 +110,17 @@ export class SettingsService {
     return { bankName, accountNumber, accountName };
   }
 
+  /** Where and when buyers collect pickup orders; empty means unset. */
+  async pickupInfo(): Promise<{
+    location: string | null;
+    hours: string | null;
+  }> {
+    const location = await this.getRaw(PICKUP_LOCATION_KEY);
+    const hours = await this.getRaw(PICKUP_HOURS_KEY);
+
+    return { location: location || null, hours: hours || null };
+  }
+
   async getRaw(key: string): Promise<string | undefined> {
     const rows = await this.db
       .select({ value: settings.value })
@@ -189,6 +202,8 @@ export class SettingsService {
       manualBankName?: string;
       manualAccountNumber?: string;
       manualAccountName?: string;
+      pickupLocation?: string;
+      pickupHours?: string;
     },
     // Structural, not PaymentRegistry: importing it would point the edge
     // settings→payments, recreating the cycle the registry was split to avoid.
@@ -247,6 +262,14 @@ export class SettingsService {
 
     if (body.manualAccountName !== undefined) {
       await this.setRaw(MANUAL_ACCOUNT_NAME_KEY, body.manualAccountName);
+    }
+
+    if (body.pickupLocation !== undefined) {
+      await this.setRaw(PICKUP_LOCATION_KEY, body.pickupLocation);
+    }
+
+    if (body.pickupHours !== undefined) {
+      await this.setRaw(PICKUP_HOURS_KEY, body.pickupHours);
     }
 
     if (body.paymentProviders !== undefined) {

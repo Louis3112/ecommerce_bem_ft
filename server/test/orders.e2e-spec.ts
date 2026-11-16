@@ -755,6 +755,8 @@ describe('Orders (e2e)', () => {
         manualBankName: 'BCA',
         manualAccountNumber: '1234567890',
         manualAccountName: 'FT UNESA Store',
+        pickupLocation: null,
+        pickupHours: null,
       });
 
       // Partial update: only the field sent is written.
@@ -802,6 +804,63 @@ describe('Orders (e2e)', () => {
         .set('authorization', buyerAuth)
         .send({ unpaidOrderTtlHours: 12 })
         .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('publishes pickup location and hours to buyers, and clears them', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+
+      const saved = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({
+          pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+          pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+        })
+        .expect(HttpStatus.OK);
+
+      expect(saved.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+        pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+      });
+
+      // The status route is public: no token, same values.
+      const status = await request(server())
+        .get('/store/status')
+        .expect(HttpStatus.OK);
+
+      expect(status.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+        pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+      });
+
+      // Free text is still bounded by the column.
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: 'x'.repeat(501) })
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+
+      // Empty clears; the public status reports null, not an empty string.
+      const cleared = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '', pickupHours: '' })
+        .expect(HttpStatus.OK);
+
+      expect(cleared.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
+
+      const after = await request(server())
+        .get('/store/status')
+        .expect(HttpStatus.OK);
+
+      expect(after.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
     });
 
     it('expires on the admin window, not the env default', async () => {

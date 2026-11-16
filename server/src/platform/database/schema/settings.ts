@@ -54,6 +54,8 @@ export const MANUAL_ENABLED_KEY = 'manual_enabled';
 export const MANUAL_BANK_NAME_KEY = 'manual_bank_name';
 export const MANUAL_ACCOUNT_NUMBER_KEY = 'manual_account_number';
 export const MANUAL_ACCOUNT_NAME_KEY = 'manual_account_name';
+export const PICKUP_LOCATION_KEY = 'pickup_location';
+export const PICKUP_HOURS_KEY = 'pickup_hours';
 
 export function parseCheckoutEnabled(value: string | undefined): boolean {
   return value === undefined || value !== 'false';
