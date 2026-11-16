@@ -7,7 +7,11 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
-export const userRole = pgEnum('user_role', ['customer', 'admin']);
+export const userRole = pgEnum('user_role', [
+  'customer',
+  'admin',
+  'super_admin',
+]);
 
 /**
  * Email is stored lowercased and trimmed by the service, so the unique index

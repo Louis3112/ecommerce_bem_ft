@@ -12,7 +12,10 @@ export class UserDto {
   @ApiProperty({ example: 'Ayu Pratiwi' })
   name: string;
 
-  @ApiProperty({ enum: ['customer', 'admin'], example: 'customer' })
+  @ApiProperty({
+    enum: ['customer', 'admin', 'super_admin'],
+    example: 'customer',
+  })
   role: UserRole;
 
   @ApiProperty({

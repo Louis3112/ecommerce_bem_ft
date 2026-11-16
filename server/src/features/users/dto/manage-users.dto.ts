@@ -10,10 +10,11 @@ import {
 import { PaginationQueryDto } from '@/shared/pagination/pagination.dto.js';
 import type { UserRole } from '@/platform/database/schema/users.js';
 
+/** The API can demote and promote admins, never mint a super admin (D1). */
 export class UpdateUserRoleDto {
   @ApiProperty({ enum: ['customer', 'admin'], example: 'admin' })
   @IsEnum(['customer', 'admin'] as const)
-  role: UserRole;
+  role: 'customer' | 'admin';
 }
 
 export class ManagedUserDto {
@@ -26,7 +27,10 @@ export class ManagedUserDto {
   @ApiProperty({ example: 'Ayu Pratiwi' })
   name: string;
 
-  @ApiProperty({ enum: ['customer', 'admin'], example: 'customer' })
+  @ApiProperty({
+    enum: ['customer', 'admin', 'super_admin'],
+    example: 'customer',
+  })
   role: UserRole;
 
   @ApiProperty({
@@ -59,8 +63,8 @@ export class ManagedUserListQueryDto extends PaginationQueryDto {
   @IsOptional()
   search?: string;
 
-  @ApiPropertyOptional({ enum: ['customer', 'admin'] })
-  @IsEnum(['customer', 'admin'] as const)
+  @ApiPropertyOptional({ enum: ['customer', 'admin', 'super_admin'] })
+  @IsEnum(['customer', 'admin', 'super_admin'] as const)
   @IsOptional()
   role?: UserRole;
 

@@ -528,5 +528,24 @@ describe('Auth (e2e)', () => {
         .set('authorization', `Bearer ${signedIn.body.data.tokens.accessToken}`)
         .expect(HttpStatus.OK);
     });
+
+    it('admits a super admin on an admin-only route', async () => {
+      await signUp({ email: 'root@example.com', name: 'Root' });
+
+      await testApp.db
+        .update(users)
+        .set({ role: 'super_admin' })
+        .where(eq(users.email, 'root@example.com'));
+
+      const signedIn = await request(server())
+        .post('/auth/login')
+        .send({ email: 'root@example.com', password: credentials.password })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .get('/admin/orders')
+        .set('authorization', `Bearer ${signedIn.body.data.tokens.accessToken}`)
+        .expect(HttpStatus.OK);
+    });
   });
 });

@@ -14,22 +14,29 @@ import {
 describe('Users (e2e)', () => {
   const { server, credentials, signUp } = createApi(testApp);
 
-  /** A signed in admin, since every route here needs the admin role. */
-  const signInAsAdmin = async (): Promise<string> => {
-    await signUp({ email: 'admin@example.com', name: 'Admin' });
+  /** The sanctioned way to get a super admin: promote a row by hand (D1). */
+  const signInWithRole = async (
+    email: string,
+    name: string,
+    role: 'admin' | 'super_admin',
+  ): Promise<string> => {
+    await signUp({ email, name });
 
-    await testApp.db
-      .update(users)
-      .set({ role: 'admin' })
-      .where(eq(users.email, 'admin@example.com'));
+    await testApp.db.update(users).set({ role }).where(eq(users.email, email));
 
     const signedIn = await request(server())
       .post('/auth/login')
-      .send({ email: 'admin@example.com', password: credentials.password })
+      .send({ email, password: credentials.password })
       .expect(HttpStatus.OK);
 
     return signedIn.body.data.tokens.accessToken as string;
   };
+
+  const signInAsAdmin = (): Promise<string> =>
+    signInWithRole('admin@example.com', 'Admin', 'admin');
+
+  const signInAsSuperAdmin = (): Promise<string> =>
+    signInWithRole('superadmin@example.com', 'Super Admin', 'super_admin');
 
   const auth = (token: string, path: string) =>
     request(server()).get(path).set('authorization', `Bearer ${token}`);
@@ -121,7 +128,7 @@ describe('Users (e2e)', () => {
     });
 
     it('promotes and demotes, and the new role applies on the next request', async () => {
-      const adminToken = await signInAsAdmin();
+      const rootToken = await signInAsSuperAdmin();
       const session = await signUp({
         email: 'buyer@example.com',
         name: 'Buyer',
@@ -135,7 +142,7 @@ describe('Users (e2e)', () => {
 
       const promoted = await request(server())
         .patch(`/admin/users/${session.user.id}/role`)
-        .set('authorization', `Bearer ${adminToken}`)
+        .set('authorization', `Bearer ${rootToken}`)
         .send({ role: 'admin' })
         .expect(HttpStatus.OK);
 
@@ -148,7 +155,7 @@ describe('Users (e2e)', () => {
 
       const demoted = await request(server())
         .patch(`/admin/users/${session.user.id}/role`)
-        .set('authorization', `Bearer ${adminToken}`)
+        .set('authorization', `Bearer ${rootToken}`)
         .send({ role: 'customer' })
         .expect(HttpStatus.OK);
 
@@ -156,26 +163,26 @@ describe('Users (e2e)', () => {
     });
 
     it('refuses to change its own role, rights or existence', async () => {
-      const token = await signInAsAdmin();
+      const token = await signInAsSuperAdmin();
 
-      const [admin] = await testApp.db
+      const [root] = await testApp.db
         .select()
         .from(users)
-        .where(eq(users.email, 'admin@example.com'));
+        .where(eq(users.email, 'superadmin@example.com'));
 
       for (const run of [
         () =>
           request(server())
-            .patch(`/admin/users/${admin?.id}/role`)
+            .patch(`/admin/users/${root?.id}/role`)
             .set('authorization', `Bearer ${token}`)
-            .send({ role: 'customer' }),
+            .send({ role: 'admin' }),
         () =>
           request(server())
-            .post(`/admin/users/${admin?.id}/disable`)
+            .post(`/admin/users/${root?.id}/disable`)
             .set('authorization', `Bearer ${token}`),
         () =>
           request(server())
-            .delete(`/admin/users/${admin?.id}`)
+            .delete(`/admin/users/${root?.id}`)
             .set('authorization', `Bearer ${token}`),
       ]) {
         const response = await run().expect(HttpStatus.BAD_REQUEST);
@@ -234,7 +241,7 @@ describe('Users (e2e)', () => {
     });
 
     it('deleting removes the account, its sessions and its cart, but not its orders', async () => {
-      const token = await signInAsAdmin();
+      const token = await signInAsSuperAdmin();
       const session = await signUp({
         email: 'buyer@example.com',
         name: 'Buyer',
@@ -260,6 +267,120 @@ describe('Users (e2e)', () => {
         .post('/auth/refresh')
         .send({ refreshToken: session.tokens.refreshToken })
         .expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it('refuses an admin on the super-admin-only role and delete routes', async () => {
+      const adminToken = await signInAsAdmin();
+      const session = await signUp({
+        email: 'buyer@example.com',
+        name: 'Buyer',
+      });
+
+      for (const run of [
+        () =>
+          request(server())
+            .patch(`/admin/users/${session.user.id}/role`)
+            .set('authorization', `Bearer ${adminToken}`)
+            .send({ role: 'admin' }),
+        () =>
+          request(server())
+            .delete(`/admin/users/${session.user.id}`)
+            .set('authorization', `Bearer ${adminToken}`),
+      ]) {
+        const response = await run().expect(HttpStatus.FORBIDDEN);
+
+        expect(response.body.error.code).toBe('FORBIDDEN');
+      }
+
+      // Neither attempt changed anything.
+      const untouched = await auth(
+        adminToken,
+        `/admin/users/${session.user.id}`,
+      ).expect(HttpStatus.OK);
+
+      expect(untouched.body.data.role).toBe('customer');
+    });
+
+    it('lets a super admin reassign and delete, but never mint a super admin', async () => {
+      const token = await signInAsSuperAdmin();
+      const session = await signUp({
+        email: 'buyer@example.com',
+        name: 'Buyer',
+      });
+
+      const promoted = await request(server())
+        .patch(`/admin/users/${session.user.id}/role`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ role: 'admin' })
+        .expect(HttpStatus.OK);
+
+      expect(promoted.body.data.role).toBe('admin');
+
+      const minted = await request(server())
+        .patch(`/admin/users/${session.user.id}/role`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ role: 'super_admin' })
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+
+      expect(minted.body.error.details).toEqual([
+        expect.objectContaining({ field: 'role' }),
+      ]);
+
+      await request(server())
+        .delete(`/admin/users/${session.user.id}`)
+        .set('authorization', `Bearer ${token}`)
+        .expect(HttpStatus.NO_CONTENT);
+
+      await auth(token, `/admin/users/${session.user.id}`).expect(
+        HttpStatus.NOT_FOUND,
+      );
+    });
+
+    it('protects super-admin accounts from every management action', async () => {
+      const token = await signInAsSuperAdmin();
+      const target = await signUp({
+        email: 'second-root@example.com',
+        name: 'Second Root',
+      });
+
+      await testApp.db
+        .update(users)
+        .set({ role: 'super_admin' })
+        .where(eq(users.email, 'second-root@example.com'));
+
+      for (const run of [
+        () =>
+          request(server())
+            .patch(`/admin/users/${target.user.id}/role`)
+            .set('authorization', `Bearer ${token}`)
+            .send({ role: 'admin' }),
+        () =>
+          request(server())
+            .post(`/admin/users/${target.user.id}/disable`)
+            .set('authorization', `Bearer ${token}`),
+        () =>
+          request(server())
+            .post(`/admin/users/${target.user.id}/enable`)
+            .set('authorization', `Bearer ${token}`),
+        () =>
+          request(server())
+            .delete(`/admin/users/${target.user.id}`)
+            .set('authorization', `Bearer ${token}`),
+      ]) {
+        const response = await run().expect(HttpStatus.FORBIDDEN);
+
+        expect(response.body.error.code).toBe('FORBIDDEN');
+      }
+
+      // The row is intact, and the new role shows up in the managed list.
+      const listed = await auth(token, '/admin/users?role=super_admin').expect(
+        HttpStatus.OK,
+      );
+
+      expect(
+        listed.body.data.map((user: { email: string }) => user.email),
+      ).toEqual(['second-root@example.com', 'superadmin@example.com']);
+      expect(listed.body.data[0].disabledAt).toBeNull();
     });
 
     it('sends security headers and hides the framework', async () => {

@@ -107,3 +107,19 @@ are single use and hashed; replay revokes every session. Login failures share on
 checkout needs a verified email, Google accounts skip verification. Routes are
 protected by default (`@Public()` opens, `@Roles()` restricts); auth routes are
 throttled.
+
+### Roles
+
+`customer`, `admin` and `super_admin`. A `super_admin` satisfies every `@Roles('admin')`
+route; `@Roles('super_admin')` is exact. Only a super admin may change a role or delete
+an account. A super-admin account itself cannot be reassigned, disabled, enabled or
+deleted through the API.
+
+There is no seed, environment variable or endpoint that mints the first super admin.
+Promote an existing account by hand, then have it sign in again or just use its current
+token, since the role is re-read on every request:
+
+```bash
+docker compose exec postgres psql -U fp_manpro -d fp_manpro \
+  -c "UPDATE users SET role = 'super_admin' WHERE email = 'you@example.com';"
+```
