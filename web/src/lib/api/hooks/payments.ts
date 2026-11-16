@@ -5,6 +5,7 @@ import type { components } from "../schema";
 
 type ProvidersData = components["schemas"]["PaymentProvidersDto"];
 type FeeData = components["schemas"]["FeePreviewDto"];
+type StoreStatusData = components["schemas"]["StoreStatusDto"];
 
 export const paymentKeys = {
   providers: ["payments", "providers"] as const,
@@ -21,14 +22,11 @@ export function usePaymentProviders() {
   });
 }
 
-/** Public store flags checkout needs. Delivery off means pickup-only. */
+/** Public store flags checkout needs, plus where and when pickup orders are collected. */
 export function useStoreStatus() {
   return useQuery({
     queryKey: paymentKeys.storeStatus,
-    queryFn: () =>
-      unwrap<{ deliveryEnabled: boolean; requireEmailVerification: boolean }>(
-        api.GET("/store/status"),
-      ),
+    queryFn: () => unwrap<StoreStatusData>(api.GET("/store/status")),
     staleTime: 300_000,
   });
 }

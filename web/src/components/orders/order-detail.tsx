@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   useOrder,
+  useStoreStatus,
   useUploadReceipt,
   useCancelOrder,
 } from "../../lib/api/hooks";
@@ -62,6 +63,7 @@ function cancelOrderMessage(err: unknown): string {
 
 export function OrderDetail({ id }: { id: string }) {
   const { data, isLoading, isError, error, refetch } = useOrder(id);
+  const { data: storeStatus } = useStoreStatus();
   const upload = useUploadReceipt(id);
   const cancel = useCancelOrder(id);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -108,6 +110,10 @@ export function OrderDetail({ id }: { id: string }) {
       ? data.paymentInstructions
       : null;
   const pickupCode = asLabel(data.pickupCode);
+  const pickupLocation = storeStatus?.pickupLocation || null;
+  const pickupHours = storeStatus?.pickupHours || null;
+  const showPickupInfo =
+    data.shippingMethod === "pickup" && Boolean(pickupLocation || pickupHours);
   const receiptUrl = asLabel(data.receiptUrl);
   const isManual = data.paymentMethod === "manual";
 
@@ -287,6 +293,22 @@ export function OrderDetail({ id }: { id: string }) {
             <p className="mt-1 font-display text-3xl tracking-widest">
               {pickupCode}
             </p>
+          </div>
+        )}
+
+        {showPickupInfo && (
+          <div className="border border-border bg-card p-4">
+            <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+              Ambil di counter
+            </p>
+            {pickupLocation && (
+              <p className="mt-2 text-sm font-bold">{pickupLocation}</p>
+            )}
+            {pickupHours && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {pickupHours}
+              </p>
+            )}
           </div>
         )}
 
