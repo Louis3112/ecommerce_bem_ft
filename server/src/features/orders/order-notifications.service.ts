@@ -146,12 +146,10 @@ export class OrderNotificationsService {
   }
 
   /**
-   * Tells the buyer their order is gone. `stockRestored` is true only on the
-   * admin path, where stock left the shelf at payment confirmation and came
-   * back. Buyer cancels and expiry cancel never moved stock, so the line about
-   * releasing it would be a lie on those paths and stays off.
+   * Tells the buyer their order is gone. Cancelling never touches stock, so
+   * there is no release line to walk back.
    */
-  async cancelled(order: OrderDto, stockRestored: boolean): Promise<void> {
+  async cancelled(order: OrderDto): Promise<void> {
     if (order.buyerEmail === null) {
       return;
     }
@@ -164,9 +162,6 @@ export class OrderNotificationsService {
         ...(order.cancelledReason === null
           ? []
           : ['', `Alasan: ${order.cancelledReason}`]),
-        ...(stockRestored
-          ? []
-          : ['', 'Stok yang sempat ditahan sudah dilepas.']),
         '',
         'Kalau kamu sudah transfer, uangmu akan dikembalikan oleh toko.',
       ].join('\n'),

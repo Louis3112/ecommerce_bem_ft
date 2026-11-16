@@ -317,7 +317,7 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.CONFLICT);
 
       expect(refused.body.error.message).toBe(
-        'An order that is paid can only be cancelled by the store',
+        'A paid order cannot be cancelled',
       );
     });
 
@@ -478,7 +478,7 @@ describe('Orders (e2e)', () => {
       expect(await stockOf(variantId)).toBe(1);
     });
 
-    it('returns stock when a paid order is cancelled by the store', async () => {
+    it('refuses to cancel a paid order and leaves its stock taken', async () => {
       const { admin, auth, variantId } = await prepare({
         stock: 5,
         quantity: 2,
@@ -493,14 +493,23 @@ describe('Orders (e2e)', () => {
 
       expect(await stockOf(variantId)).toBe(3);
 
-      const cancelled = await request(server())
+      const refused = await request(server())
         .post(`/admin/orders/${order.id}/cancel`)
         .set('authorization', adminAuth)
         .send({ reason: 'Barang rusak saat dikemas' })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.message).toBe(
+        'An order that is paid cannot be cancelled',
+      );
+
+      const kept = await request(server())
+        .get(`/admin/orders/${order.id}`)
+        .set('authorization', adminAuth)
         .expect(HttpStatus.OK);
 
-      expect(cancelled.body.data.status).toBe('cancelled');
-      expect(await stockOf(variantId)).toBe(5);
+      expect(kept.body.data.status).toBe('paid');
+      expect(await stockOf(variantId)).toBe(3);
     });
 
     it('walks paid to processing to completed, and stops there', async () => {
@@ -1538,9 +1547,9 @@ describe('Orders (e2e)', () => {
       expect(cleared?.key).toBeNull();
 
       // Same rule through the admin path: a fresh product and buyer, receipt,
-      // confirm as the store, cancel as the store, and the bytes are gone
-      // there too. A second prepare() would re-register buyer@example.com,
-      // so the product is created directly and the buyer signed up fresh.
+      // cancel as the store while still unpaid, and the bytes are gone there
+      // too. A second prepare() would re-register buyer@example.com, so the
+      // product is created directly and the buyer signed up fresh.
       const secondAdmin = await adminToken();
       const secondAdminAuth = `Bearer ${secondAdmin}`;
       const secondCreated = await createProduct(secondAdmin, {
@@ -1568,11 +1577,6 @@ describe('Orders (e2e)', () => {
         .set('authorization', secondAuth)
         .attach('file', tinyPng(), 'bukti.png')
         .expect(HttpStatus.CREATED);
-
-      await request(server())
-        .post(`/admin/orders/${secondOrder.id}/confirm-payment`)
-        .set('authorization', secondAdminAuth)
-        .expect(HttpStatus.OK);
 
       await request(server())
         .post(`/admin/orders/${secondOrder.id}/cancel`)
