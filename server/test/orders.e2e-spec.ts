@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpStatus } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
   afterAll,
@@ -13,11 +13,13 @@ import {
   vi,
 } from 'vitest';
 import { MailService } from '@/platform/notifications/mail.service.js';
+import { isUniqueViolation } from '@/platform/database/postgres.errors.js';
 import { orders } from '@/platform/database/schema/orders.js';
 import { toOrderId } from '@/shared/auth/entity-id.js';
 import { setFetchForTests } from '@/platform/payments/pakasir/pakasir.client.js';
 import { OrderExpiryService } from '@/features/orders/order-expiry.service.js';
 import { OrdersService } from '@/features/orders/orders.service.js';
+import { withUniquePickupCode } from '@/features/orders/admin/orders.service.js';
 import { VouchersService } from '@/features/orders/vouchers.service.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
 import { createApi } from './support/api.js';
@@ -1014,6 +1016,136 @@ describe('Orders (e2e)', () => {
       ).body.data;
 
       expect(confirmedDelivery.pickupCode).toBeNull();
+
+      send.mockRestore();
+    });
+
+    it('never hands out the same pickup code twice', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 40,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const codes: string[] = [];
+
+      for (let index = 0; index < 6; index += 1) {
+        // Checkout empties the cart, so every order needs its own line.
+        await request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 1 })
+          .expect(HttpStatus.OK);
+
+        const order = (await checkout(auth).expect(HttpStatus.CREATED)).body
+          .data;
+
+        const confirmed = (
+          await request(server())
+            .post(`/admin/orders/${order.id}/confirm-payment`)
+            .set('authorization', adminAuth)
+            .expect(HttpStatus.OK)
+        ).body.data;
+
+        codes.push(confirmed.pickupCode);
+      }
+
+      expect(codes).toHaveLength(6);
+      expect(new Set(codes).size).toBe(6);
+
+      for (const code of codes) {
+        expect(code).toMatch(/^[BCDFGHJKMPQRSTVWXYZ23456789]{6}$/);
+      }
+
+      // The generator is not what keeps the codes apart, the column is.
+      const clash = await testApp.db
+        .update(orders)
+        .set({ pickupCode: codes[0] })
+        .where(eq(orders.pickupCode, codes[1]))
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+      expect(isUniqueViolation(clash)).toBe(true);
+
+      send.mockRestore();
+    });
+
+    it('retries a pickup code the table already holds, in the same transaction', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 6,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const addToCart = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 1 })
+          .expect(HttpStatus.OK);
+
+      const first = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const taken = (
+        await request(server())
+          .post(`/admin/orders/${first.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data.pickupCode as string;
+
+      await addToCart();
+      const second = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+
+      // Two mints spend the code already in the table, the third is free.
+      // The retry only works if each attempt is rolled back on its own.
+      const fresh = taken === '222222' ? '333333' : '222222';
+      const minted: string[] = [];
+      const mint = (): string => {
+        const code = minted.length < 2 ? taken : fresh;
+        minted.push(code);
+        return code;
+      };
+
+      await testApp.db.transaction(async (tx) => {
+        const rows = await withUniquePickupCode(
+          (code) =>
+            tx.transaction((savepoint) =>
+              savepoint
+                .update(orders)
+                .set({
+                  status: 'paid',
+                  paidAt: new Date(),
+                  pickupCode: code,
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(
+                    eq(orders.id, second.id),
+                    eq(orders.status, 'pending_payment'),
+                  ),
+                )
+                .returning({ id: orders.id }),
+            ),
+          mint,
+        );
+
+        expect(rows).toHaveLength(1);
+      });
+
+      expect(minted).toEqual([taken, taken, fresh]);
+
+      const [stored] = await testApp.db
+        .select({ pickupCode: orders.pickupCode, status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, second.id));
+
+      expect(stored).toEqual({ pickupCode: fresh, status: 'paid' });
 
       send.mockRestore();
     });
