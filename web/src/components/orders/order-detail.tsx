@@ -47,15 +47,6 @@ function receiptUploadMessage(err: unknown): string {
 }
 
 function cancelOrderMessage(err: unknown): string {
-  if (
-    err instanceof ApiError &&
-    err.status === 409 &&
-    (err.message ?? "").includes("can only be cancelled by the store")
-  ) {
-    return friendlyError(err, {
-      409: "Pesanan ini hanya bisa dibatalkan toko. Hubungi toko ya.",
-    });
-  }
   return friendlyError(err, {
     409: "Pesanan ini sudah nggak bisa dibatalkan.",
   });

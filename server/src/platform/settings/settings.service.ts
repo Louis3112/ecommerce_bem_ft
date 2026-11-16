@@ -118,7 +118,11 @@ export class SettingsService {
     const location = await this.getRaw(PICKUP_LOCATION_KEY);
     const hours = await this.getRaw(PICKUP_HOURS_KEY);
 
-    return { location: location || null, hours: hours || null };
+    // Rows written before the trim on write could still carry padding.
+    return {
+      location: location?.trim() || null,
+      hours: hours?.trim() || null,
+    };
   }
 
   async getRaw(key: string): Promise<string | undefined> {
@@ -265,11 +269,11 @@ export class SettingsService {
     }
 
     if (body.pickupLocation !== undefined) {
-      await this.setRaw(PICKUP_LOCATION_KEY, body.pickupLocation);
+      await this.setRaw(PICKUP_LOCATION_KEY, body.pickupLocation.trim());
     }
 
     if (body.pickupHours !== undefined) {
-      await this.setRaw(PICKUP_HOURS_KEY, body.pickupHours);
+      await this.setRaw(PICKUP_HOURS_KEY, body.pickupHours.trim());
     }
 
     if (body.paymentProviders !== undefined) {

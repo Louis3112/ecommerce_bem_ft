@@ -84,6 +84,8 @@ function ProductPage() {
             size: typeof selected.size === "string" ? selected.size : undefined,
             color:
               typeof selected.color === "string" ? selected.color : undefined,
+            model:
+              typeof selected.model === "string" ? selected.model : undefined,
             imageUrl:
               heroSrc && !/example\.com/.test(heroSrc) ? heroSrc : undefined,
           }

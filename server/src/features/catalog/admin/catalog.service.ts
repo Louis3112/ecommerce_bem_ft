@@ -120,12 +120,15 @@ export class CatalogAdminService {
         const variants = input.variants?.length ? input.variants : [{}];
 
         for (const [index, variant] of variants.entries()) {
+          // Whitespace means "no model", the same as an empty string or null.
+          const model = variant.model?.trim() || null;
+
           await tx.insert(productVariants).values({
             productId: created.id,
             sku: await this.resolveSku(variant, slug),
             size: variant.size ?? null,
             color: variant.color ?? null,
-            model: variant.model ?? null,
+            model,
             price: variant.price ?? null,
             stock: variant.stock ?? 0,
             position: variant.position ?? index,
@@ -223,6 +226,10 @@ export class CatalogAdminService {
       }
     }
 
+    // Whitespace means "no model", the same as an empty string or null, so the
+    // free-text field never stores padding.
+    const model = input.model?.trim() || null;
+
     try {
       await this.db.insert(productVariants).values({
         productId,
@@ -232,11 +239,11 @@ export class CatalogAdminService {
             product.slug,
             input.size,
             input.color,
-            input.model,
+            model ?? undefined,
           )),
         size: input.size ?? null,
         color: input.color ?? null,
-        model: input.model ?? null,
+        model,
         price: input.price ?? null,
         stock: input.stock ?? 0,
         position: input.position ?? 0,
@@ -264,7 +271,9 @@ export class CatalogAdminService {
         .set({
           ...(input.size === undefined ? {} : { size: input.size }),
           ...(input.color === undefined ? {} : { color: input.color }),
-          ...(input.model === undefined ? {} : { model: input.model }),
+          ...(input.model === undefined
+            ? {}
+            : { model: input.model?.trim() || null }),
           ...(input.price === undefined ? {} : { price: input.price }),
           ...(input.stock === undefined ? {} : { stock: input.stock }),
           ...(input.position === undefined ? {} : { position: input.position }),
@@ -430,14 +439,10 @@ export class CatalogAdminService {
   private resolveSku(
     variant: CreateVariantDto,
     productSlug: string,
+    model: string = variant.model?.trim() ?? '',
   ): Promise<string> {
     return variant.sku === undefined
-      ? this.generateSku(
-          productSlug,
-          variant.size,
-          variant.color,
-          variant.model,
-        )
+      ? this.generateSku(productSlug, variant.size, variant.color, model)
       : Promise.resolve(variant.sku);
   }
 

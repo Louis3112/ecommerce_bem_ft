@@ -20,6 +20,7 @@ export interface GuestCartLine {
   productSlug: string;
   size?: string;
   color?: string;
+  model?: string;
   imageUrl?: string;
 }
 

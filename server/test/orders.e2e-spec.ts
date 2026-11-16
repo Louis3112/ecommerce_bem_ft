@@ -943,6 +943,29 @@ describe('Orders (e2e)', () => {
         pickupLocation: null,
         pickupHours: null,
       });
+
+      // Whitespace is padding, not content: it clears the field like "" does.
+      const padded = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '   ', pickupHours: '  ' })
+        .expect(HttpStatus.OK);
+
+      expect(padded.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
+
+      const trimmed = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '  Gedung A1  ', pickupHours: ' 08.00-16.00 ' })
+        .expect(HttpStatus.OK);
+
+      expect(trimmed.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1',
+        pickupHours: '08.00-16.00',
+      });
     });
 
     it('expires on the admin window, not the env default', async () => {

@@ -330,6 +330,31 @@ describe('Catalog (e2e)', () => {
       });
     });
 
+    it('trims a variant model and treats whitespace as no model', async () => {
+      const token = await adminToken();
+      const created = await createProduct(token, {
+        name: 'Faculty Workshirt',
+        variants: [
+          { size: 'M', color: 'Black', model: '  Oversized  ', stock: 3 },
+        ],
+      }).expect(HttpStatus.CREATED);
+      const productId = created.body.data.id as string;
+      const variantId = created.body.data.variants[0].id as string;
+
+      expect(created.body.data.variants[0]).toMatchObject({
+        model: 'Oversized',
+        sku: 'FACULTY-WORKSHIRT-M-BLACK-OVERSIZED',
+      });
+
+      const cleared = await request(server())
+        .patch(`/admin/products/${productId}/variants/${variantId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ model: '   ' })
+        .expect(HttpStatus.OK);
+
+      expect(cleared.body.data.variants[0].model).toBeNull();
+    });
+
     it('sets stock absolutely and rejects a negative count', async () => {
       const token = await adminToken();
       const created = await createProduct(token).expect(HttpStatus.CREATED);
