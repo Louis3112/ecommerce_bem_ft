@@ -85,6 +85,7 @@ describe('Catalog (e2e)', () => {
       expect(response.body.data.variants[0]).toMatchObject({
         size: null,
         color: null,
+        model: null,
         stock: 0,
         price: 15000,
       });
@@ -253,6 +254,80 @@ describe('Catalog (e2e)', () => {
         .expect(HttpStatus.CONFLICT);
 
       expect(response.body.error.code).toBe('CONFLICT');
+    });
+
+    it('tells apart variants that differ only by model', async () => {
+      const token = await adminToken();
+      const created = await createProduct(token, {
+        name: 'Faculty Workshirt',
+        variants: [
+          { size: 'M', color: 'Black', model: 'Regular', stock: 3 },
+          { size: 'M', color: 'Black', model: 'Oversized', stock: 4 },
+        ],
+      }).expect(HttpStatus.CREATED);
+      const [regular, oversized] = created.body.data.variants;
+
+      expect(regular).toMatchObject({ model: 'Regular', stock: 3 });
+      expect(oversized).toMatchObject({ model: 'Oversized', stock: 4 });
+      expect(regular.sku).toBe('FACULTY-WORKSHIRT-M-BLACK-REGULAR');
+      expect(oversized.sku).toBe('FACULTY-WORKSHIRT-M-BLACK-OVERSIZED');
+      expect(oversized.sku).toContain('OVERSIZED');
+
+      // Only the full size/colour/model triple is a duplicate.
+      await request(server())
+        .post(`/admin/products/${created.body.data.id}/variants`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ size: 'M', color: 'Black', model: 'Oversized', stock: 1 })
+        .expect(HttpStatus.CONFLICT);
+
+      // Clearing a model onto an existing no-model twin collides as well,
+      // which a plain UNIQUE over a nullable column would not catch.
+      await request(server())
+        .patch(`/admin/products/${created.body.data.id}/variants/${regular.id}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ model: null })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .patch(
+          `/admin/products/${created.body.data.id}/variants/${oversized.id}`,
+        )
+        .set('authorization', `Bearer ${token}`)
+        .send({ model: null })
+        .expect(HttpStatus.CONFLICT);
+    });
+
+    it('sets and clears a variant model without touching its SKU', async () => {
+      const token = await adminToken();
+      const created = await createProduct(token, {
+        name: 'Faculty Workshirt',
+        variants: [{ size: 'M', color: 'Black', stock: 3 }],
+      }).expect(HttpStatus.CREATED);
+      const productId = created.body.data.id as string;
+      const variantId = created.body.data.variants[0].id as string;
+
+      const set = await request(server())
+        .patch(`/admin/products/${productId}/variants/${variantId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ model: 'Oversized' })
+        .expect(HttpStatus.OK);
+
+      expect(set.body.data.variants[0]).toMatchObject({
+        model: 'Oversized',
+        sku: 'FACULTY-WORKSHIRT-M-BLACK',
+      });
+
+      const cleared = await request(server())
+        .patch(`/admin/products/${productId}/variants/${variantId}`)
+        .set('authorization', `Bearer ${token}`)
+        .send({ model: null })
+        .expect(HttpStatus.OK);
+
+      expect(cleared.body.data.variants[0]).toMatchObject({
+        model: null,
+        size: 'M',
+        color: 'Black',
+      });
     });
 
     it('sets stock absolutely and rejects a negative count', async () => {

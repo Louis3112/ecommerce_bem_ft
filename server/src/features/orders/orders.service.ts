@@ -69,6 +69,7 @@ interface CartLine {
   variantSku: string;
   size: string | null;
   color: string | null;
+  model: string | null;
   productStatus: string;
 }
 
@@ -175,6 +176,7 @@ export class OrdersService {
           variantSku: productVariants.sku,
           size: productVariants.size,
           color: productVariants.color,
+          model: productVariants.model,
           productStatus: products.status,
           basePrice: products.basePrice,
         })
@@ -218,6 +220,7 @@ export class OrdersService {
         variantSku: line.variantSku,
         size: line.size,
         color: line.color,
+        model: line.model,
         productStatus: line.productStatus,
       }));
 
@@ -326,6 +329,7 @@ export class OrdersService {
           variantSku: line.variantSku,
           size: line.size,
           color: line.color,
+          model: line.model,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
           lineTotal: line.unitPrice * line.quantity,
@@ -862,6 +866,7 @@ export class OrdersService {
         variantSku: item.variantSku,
         size: item.size,
         color: item.color,
+        model: item.model,
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,

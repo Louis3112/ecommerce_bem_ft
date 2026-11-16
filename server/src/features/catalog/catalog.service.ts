@@ -310,6 +310,7 @@ export function toVariantDto(
     sku: row.sku,
     size: row.size,
     color: row.color,
+    model: row.model,
     price: row.price ?? basePrice,
     stock: row.stock,
     available: row.stock > 0,

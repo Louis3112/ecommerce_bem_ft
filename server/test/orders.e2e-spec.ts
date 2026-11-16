@@ -47,7 +47,12 @@ describe('Orders (e2e)', () => {
   describe('orders', () => {
     /** A published product, a signed in buyer with two of them in the cart. */
     const prepare = async (
-      options: { stock?: number; quantity?: number; price?: number } = {},
+      options: {
+        stock?: number;
+        quantity?: number;
+        price?: number;
+        model?: string;
+      } = {},
     ) => {
       const admin = await adminToken();
       const created = await createProduct(admin, {
@@ -59,6 +64,7 @@ describe('Orders (e2e)', () => {
             color: 'Black',
             stock: options.stock ?? 5,
             ...(options.price === undefined ? {} : { price: options.price }),
+            ...(options.model === undefined ? {} : { model: options.model }),
           },
         ],
       }).expect(HttpStatus.CREATED);
@@ -121,7 +127,10 @@ describe('Orders (e2e)', () => {
     };
 
     it('turns the cart into an order and clears the cart', async () => {
-      const { auth, variantId } = await prepare({ price: 159000 });
+      const { auth, variantId } = await prepare({
+        price: 159000,
+        model: 'Oversized',
+      });
 
       const response = await checkout(auth, { note: 'Ambil sore' }).expect(
         HttpStatus.CREATED,
@@ -142,9 +151,10 @@ describe('Orders (e2e)', () => {
       expect(order.items).toEqual([
         expect.objectContaining({
           productName: 'Order Hoodie',
-          variantSku: 'ORDER-HOODIE-L-BLACK',
+          variantSku: 'ORDER-HOODIE-L-BLACK-OVERSIZED',
           size: 'L',
           color: 'Black',
+          model: 'Oversized',
           unitPrice: 159000,
           quantity: 2,
           lineTotal: 318000,

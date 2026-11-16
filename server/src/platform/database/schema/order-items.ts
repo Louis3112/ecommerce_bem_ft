@@ -26,6 +26,7 @@ export const orderItems = pgTable(
     variantSku: varchar('variant_sku', { length: 64 }).notNull(),
     size: varchar('size', { length: 16 }),
     color: varchar('color', { length: 32 }),
+    model: varchar('model', { length: 32 }),
     unitPrice: integer('unit_price').notNull(),
     quantity: integer('quantity').notNull(),
     lineTotal: integer('line_total').notNull(),

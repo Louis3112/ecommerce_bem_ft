@@ -16,6 +16,7 @@ import { products } from './schema/products.js';
 interface SeedVariant {
   size?: string;
   color?: string;
+  model?: string;
   stock: number;
   price?: number;
 }
@@ -72,6 +73,20 @@ const SEED_PRODUCTS: SeedProduct[] = [
     ],
   },
   {
+    category: 'apparel',
+    slug: 'faculty-workshirt',
+    name: 'Faculty Workshirt',
+    description:
+      'Twill workshirt with a chest pocket, regular or oversized cut.',
+    basePrice: 179000,
+    images: ['https://placehold.co/800x800?text=Faculty+Workshirt'],
+    variants: [
+      { size: 'M', color: 'Khaki', model: 'Regular', stock: 7 },
+      { size: 'L', color: 'Khaki', model: 'Regular', stock: 9 },
+      { size: 'L', color: 'Khaki', model: 'Oversized', stock: 5 },
+    ],
+  },
+  {
     category: 'accessories',
     slug: 'canvas-tote-bag',
     name: 'Canvas Tote Bag',
@@ -122,7 +137,7 @@ const SEED_PRODUCTS: SeedProduct[] = [
 ];
 
 function skuFor(slug: string, variant: SeedVariant): string {
-  return [slug, variant.size, variant.color]
+  return [slug, variant.size, variant.color, variant.model]
     .filter((part): part is string => part !== undefined)
     .join('-')
     .toUpperCase()
@@ -215,6 +230,7 @@ async function main(): Promise<void> {
             sku: skuFor(item.slug, variant),
             size: variant.size ?? null,
             color: variant.color ?? null,
+            model: variant.model ?? null,
             price: variant.price ?? null,
             stock: variant.stock,
             position: index,

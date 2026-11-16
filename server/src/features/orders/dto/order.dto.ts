@@ -191,6 +191,9 @@ export class OrderItemDto {
   @ApiPropertyOptional({ nullable: true, example: 'Black' })
   color: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
+  model: string | null;
+
   @ApiProperty({ example: 149000 })
   unitPrice: number;
 
@@ -308,6 +311,7 @@ export class OrderDto {
   cancelledReason: string | null;
 
   @ApiProperty({
+    type: String,
     example: 'manual',
     description:
       'Frozen at checkout; a later settings change cannot rewrite it',
