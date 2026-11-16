@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD CONSTRAINT "orders_pickup_code_unique" UNIQUE("pickup_code");

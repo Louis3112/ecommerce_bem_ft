@@ -1,5 +1,6 @@
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
+import { isUniqueViolation } from '@/platform/database/postgres.errors.js';
 import { orderItems } from '@/platform/database/schema/order-items.js';
 import type { OrderStatus } from '@/platform/database/schema/orders.js';
 import { orders } from '@/platform/database/schema/orders.js';
@@ -40,12 +41,15 @@ interface StockLine {
 
 /**
  * Six unambiguous characters, no vowels, so the code reads cleanly over a
- * counter and can never spell anything. Uniqueness is not enforced: the code
- * is always read together with the order number, which is the real identity.
+ * counter and can never spell anything. The alphabet does not make the code
+ * unique; `orders_pickup_code_unique` and the retry below do.
  */
 const PICKUP_ALPHABET = 'BCDFGHJKMPQRSTVWXYZ23456789';
 
-function generatePickupCode(): string {
+/** Codes to burn before giving up on landing a free one. */
+const PICKUP_CODE_ATTEMPTS = 5;
+
+export function generatePickupCode(): string {
   const bytes = randomBytes(6);
   let code = '';
 
@@ -54,6 +58,31 @@ function generatePickupCode(): string {
   }
 
   return code;
+}
+
+/**
+ * Runs `attempt` with a fresh code, minting another when the write comes back
+ * as a duplicate. A random six-character code can land on one already handed
+ * out, and the counter has to trust the code on its own, so the second
+ * confirmation mints again instead of failing.
+ *
+ * Each attempt has to be its own savepoint: Postgres aborts the whole
+ * transaction on a unique violation, and only a rollback to the savepoint
+ * makes the retry possible.
+ */
+export async function withUniquePickupCode<T>(
+  attempt: (code: string) => Promise<T>,
+  mint: () => string = generatePickupCode,
+): Promise<T> {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await attempt(mint());
+    } catch (error) {
+      if (!isUniqueViolation(error) || tries >= PICKUP_CODE_ATTEMPTS) {
+        throw error;
+      }
+    }
+  }
 }
 
 @Injectable()
@@ -308,21 +337,28 @@ export class OrdersAdminService {
         throw ApiException.notFound(`No order with the id ${orderId}`);
       }
 
-      const flipped = await tx
-        .update(orders)
-        .set({
-          status: 'paid',
-          paidAt: new Date(),
-          paymentConfirmedBy: adminId,
-          ...(confirmed.shippingMethod === 'pickup'
-            ? { pickupCode: generatePickupCode() }
-            : {}),
-          updatedAt: new Date(),
-        })
-        .where(
-          and(eq(orders.id, orderId), eq(orders.status, 'pending_payment')),
-        )
-        .returning({ id: orders.id });
+      const paidAt = new Date();
+      const flip = (pickupCode?: string) =>
+        tx
+          .update(orders)
+          .set({
+            status: 'paid',
+            paidAt,
+            paymentConfirmedBy: adminId,
+            ...(pickupCode === undefined ? {} : { pickupCode }),
+            updatedAt: new Date(),
+          })
+          .where(
+            and(eq(orders.id, orderId), eq(orders.status, 'pending_payment')),
+          )
+          .returning({ id: orders.id });
+
+      const flipped =
+        confirmed.shippingMethod === 'pickup'
+          ? await withUniquePickupCode((pickupCode) =>
+              tx.transaction(() => flip(pickupCode)),
+            )
+          : await flip();
 
       if (flipped.length === 0) {
         throw ApiException.conflict(

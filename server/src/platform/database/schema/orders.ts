@@ -109,9 +109,11 @@ export const orders = pgTable(
     /**
      * Short code the buyer shows at the faculty store, for pickup orders.
      * Minted at payment confirmation, not checkout: only paid orders are ever
-     * handed over, so an unpaid order has no code worth showing.
+     * handed over, so an unpaid order has no code worth showing. Unique across
+     * every order, so the counter can trust the code on its own; Postgres
+     * allows many nulls, which is what delivery orders keep.
      */
-    pickupCode: varchar('pickup_code', { length: 12 }),
+    pickupCode: varchar('pickup_code', { length: 12 }).unique(),
     /** Set when the nudge mail goes out, so the sweep never nags twice. */
     nudgeSentAt: timestamp('nudge_sent_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
