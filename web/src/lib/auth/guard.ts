@@ -17,7 +17,8 @@ export function useCurrentUser() {
   return useMe(!!refreshToken);
 }
 
+/** Both staff roles, because `super_admin` is a superset of `admin`. */
 export function useIsAdmin(): boolean {
   const { data: user } = useCurrentUser();
-  return !!user && user.role === "admin";
+  return !!user && (user.role === "admin" || user.role === "super_admin");
 }
