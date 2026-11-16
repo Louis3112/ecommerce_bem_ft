@@ -734,6 +734,88 @@ describe('Orders (e2e)', () => {
       send.mockRestore();
     });
 
+    it('never confirms an order the sweep cancelled, even when the gateway says it was paid', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      expect(await stockOf(variantId)).toBe(9);
+
+      // Gateway order, aged past the 24 hour window, paid at the provider only
+      // after the sweep had already retired it.
+      await testApp.db
+        .update(orders)
+        .set({
+          paymentMethod: 'pakasir:qris',
+          paymentReference: 'txn-late-1',
+          createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+        })
+        .where(eq(orders.id, order.id));
+
+      let gatewayCalls = 0;
+      setFetchForTests(async () => {
+        gatewayCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            txn_id: 'txn-late-1',
+            order_id: order.orderNumber,
+            amount: order.total,
+            is_sandbox: true,
+            status: 'completed',
+            completed_at: new Date().toISOString(),
+          }),
+        } as Response;
+      });
+
+      try {
+        const expiry = testApp.app.get(OrderExpiryService);
+        expect(await expiry.expireUnpaidOrders()).toBe(1);
+      } finally {
+        setFetchForTests(null);
+      }
+
+      // Cancelled orders are not offered to the gateway check at all.
+      expect(gatewayCalls).toBe(0);
+
+      const swept = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(swept.body.data.status).toBe('cancelled');
+
+      // Money arriving after this point is refunded by hand: an out-of-band
+      // admin refund, no system feature. Confirming would resurrect the order.
+      const refused = await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.message).toBe(
+        'An order that is cancelled cannot be paid again',
+      );
+
+      const kept = await request(server())
+        .get(`/admin/orders/${order.id}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(kept.body.data).toMatchObject({
+        status: 'cancelled',
+        paidAt: null,
+      });
+      expect(await stockOf(variantId)).toBe(9);
+
+      send.mockRestore();
+    });
+
     it('lets the admin read and change the expiry window', async () => {
       const admin = await adminToken();
       const adminAuth = `Bearer ${admin}`;
