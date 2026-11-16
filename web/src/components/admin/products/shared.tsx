@@ -67,13 +67,9 @@ export function productSaveError(error: unknown): string {
 
 export function variantSaveError(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) {
-    if (
-      error.message.includes("already has a variant") ||
-      error.message.includes("size and colour") ||
-      error.message.includes("size and color")
-    ) {
+    if (error.message.includes("already has a variant")) {
       return friendlyError(error, {
-        409: "Kombinasi ukuran dan warna ini sudah ada.",
+        409: "Kombinasi ukuran, warna, dan model ini sudah ada.",
       });
     }
     return friendlyError(error, {

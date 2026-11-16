@@ -105,9 +105,11 @@ function asLabel(value: unknown): string | null {
 }
 
 function variantLabel(item: OrderDetailData["items"][number]): string | null {
-  const parts = [asLabel(item.size), asLabel(item.color)].filter(
-    (part): part is string => part !== null,
-  );
+  const parts = [
+    asLabel(item.size),
+    asLabel(item.color),
+    asLabel(item.model),
+  ].filter((part): part is string => part !== null);
   return parts.length > 0 ? ` (${parts.join(" / ")})` : null;
 }
 

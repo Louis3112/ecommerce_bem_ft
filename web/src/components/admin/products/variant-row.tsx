@@ -54,7 +54,7 @@ export function VariantRow({
     }
     updateMut.mutate(
       {
-        price: priceValue as unknown as Record<string, never> | null,
+        price: priceValue,
         stock,
       },
       {
@@ -89,7 +89,13 @@ export function VariantRow({
           {variant.sku}
         </p>
         <p className="text-xs text-muted-foreground">
-          {text(variant.size) ?? "—"} · {text(variant.color) ?? "—"}
+          {[
+            text(variant.size) ?? "—",
+            text(variant.color) ?? "—",
+            text(variant.model),
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
         </p>
         {variant.available ? (
           <Badge className="rounded-none text-[10px] font-bold tracking-[0.15em] uppercase">

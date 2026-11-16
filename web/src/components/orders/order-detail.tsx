@@ -13,6 +13,20 @@ import { PaymentAction, asLabel } from "./payment-action";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
+function variantLabel(item: {
+  size?: unknown;
+  color?: unknown;
+  model?: unknown;
+}) {
+  const parts = [
+    asLabel(item.size),
+    asLabel(item.color),
+    asLabel(item.model),
+  ].filter((part): part is string => part !== null);
+
+  return parts.length > 0 ? ` (${parts.join(" / ")})` : "";
+}
+
 function receiptUploadMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) {
@@ -111,10 +125,7 @@ export function OrderDetail({ id }: { id: string }) {
             <li key={item.variantSku} className="flex justify-between gap-4">
               <span className="text-muted-foreground">
                 {item.productName}
-                {[asLabel(item.size), asLabel(item.color)].filter(Boolean)
-                  .length > 0 &&
-                  ` (${[asLabel(item.size), asLabel(item.color)].filter(Boolean).join(" / ")})`}{" "}
-                × {item.quantity}
+                {variantLabel(item)} × {item.quantity}
               </span>
               <span className="font-bold whitespace-nowrap">
                 {formatIDR(item.lineTotal)}

@@ -22,6 +22,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
   const [sku, setSku] = useState("");
   const [size, setSize] = useState("");
   const [color, setColor] = useState("");
+  const [model, setModel] = useState("");
   const price = useRupiahInput("");
   const [stockText, setStockText] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -45,6 +46,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
         ...(sku.trim() ? { sku: sku.trim() } : {}),
         ...(size.trim() ? { size: size.trim() } : {}),
         ...(color.trim() ? { color: color.trim() } : {}),
+        ...(model.trim() ? { model: model.trim() } : {}),
         ...(priceValue !== null ? { price: priceValue } : {}),
       },
       {
@@ -54,6 +56,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
           setSku("");
           setSize("");
           setColor("");
+          setModel("");
           price.reset("");
           setStockText("");
           setOpen(false);
@@ -130,6 +133,18 @@ export function AddVariantForm({ productId }: { productId: string }) {
             value={color}
             onChange={(event) => setColor(event.target.value)}
             placeholder="Hitam"
+          />
+        </div>
+        <div>
+          <label className={LABEL} htmlFor="var-model">
+            Model
+          </label>
+          <Input
+            id="var-model"
+            className="min-w-0 rounded-none"
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            placeholder="Oversized"
           />
         </div>
         <div>

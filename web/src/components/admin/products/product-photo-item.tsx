@@ -37,10 +37,7 @@ export function ProductPhotoItem({
     const value = altText.trim();
     updateMut.mutate(
       {
-        alt: (value === "" ? null : value) as unknown as Record<
-          string,
-          never
-        > | null,
+        alt: value === "" ? null : value,
       },
       {
         onSuccess: () => {

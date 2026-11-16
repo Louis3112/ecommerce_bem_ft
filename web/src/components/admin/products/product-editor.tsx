@@ -80,9 +80,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
         ...(categoryPick === ""
           ? {}
           : {
-              categoryId: (categoryPick === NO_CATEGORY
-                ? null
-                : categoryPick) as unknown as Record<string, never> | null,
+              categoryId: categoryPick === NO_CATEGORY ? null : categoryPick,
             }),
       },
       {

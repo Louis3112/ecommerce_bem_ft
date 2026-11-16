@@ -251,7 +251,7 @@ function ProductPage() {
                           onClick={() => setVariantId(item.id)}
                           className="rounded-none font-bold tracking-wider uppercase"
                         >
-                          {[item.size, item.color]
+                          {[item.size, item.color, item.model]
                             .filter(Boolean)
                             .join(" / ") || item.sku}
                         </Button>
