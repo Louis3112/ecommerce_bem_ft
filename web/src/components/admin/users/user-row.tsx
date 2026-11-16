@@ -14,6 +14,7 @@ import {
 import { ApiError } from "../../../lib/api/client";
 import type { components } from "../../../lib/api/schema";
 import { friendlyError } from "../../../lib/errors";
+import { useIsSuperAdmin } from "../../../lib/auth/guard";
 import { cn } from "../../../lib/utils";
 
 type ManagedUser = components["schemas"]["ManagedUserDto"];
@@ -27,6 +28,8 @@ const ROLE_LABEL: Record<ManagedUser["role"], string> = {
 /** Super-admin accounts only change by hand in the database (D2). */
 const PROTECTED_HINT =
   "Akun Super Admin hanya bisa diubah langsung di database.";
+
+const SUPER_ADMIN_ONLY_HINT = "Hanya Super Admin yang bisa melakukan ini.";
 
 function formatTanggal(value: string): string {
   const date = new Date(value);
@@ -102,6 +105,7 @@ function deleteUserError(error: unknown): string {
 
 export function UserRow({ user }: { user: ManagedUser }) {
   const { push } = useToasts();
+  const viewerIsSuperAdmin = useIsSuperAdmin();
   const updateRole = useUpdateUserRole(user.id);
   const disableUser = useDisableUser(user.id);
   const enableUser = useEnableUser(user.id);
@@ -160,6 +164,12 @@ export function UserRow({ user }: { user: ManagedUser }) {
     : isAdmin
       ? "Jadikan Pelanggan"
       : "Jadikan Admin";
+  /** Why role-change and delete are unavailable, or undefined when they are. */
+  const lockedHint = isProtectedTarget
+    ? PROTECTED_HINT
+    : viewerIsSuperAdmin
+      ? undefined
+      : SUPER_ADMIN_ONLY_HINT;
 
   const handleDelete = () => {
     const ok = window.confirm(
@@ -327,8 +337,8 @@ export function UserRow({ user }: { user: ManagedUser }) {
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={busy || isProtectedTarget}
-                    title={isProtectedTarget ? PROTECTED_HINT : undefined}
+                    disabled={busy || isProtectedTarget || !viewerIsSuperAdmin}
+                    title={lockedHint}
                     onClick={() => {
                       setMenuOpen(false);
                       handleToggleRole();
@@ -356,13 +366,17 @@ export function UserRow({ user }: { user: ManagedUser }) {
                   <button
                     type="button"
                     role="menuitem"
-                    disabled={busy || isActive || isProtectedTarget}
+                    disabled={
+                      busy ||
+                      isActive ||
+                      isProtectedTarget ||
+                      !viewerIsSuperAdmin
+                    }
                     title={
-                      isProtectedTarget
-                        ? PROTECTED_HINT
-                        : isActive
-                          ? "Nonaktifkan akun dulu sebelum menghapus."
-                          : "Hapus akun secara permanen."
+                      lockedHint ??
+                      (isActive
+                        ? "Nonaktifkan akun dulu sebelum menghapus."
+                        : "Hapus akun secara permanen.")
                     }
                     onClick={() => {
                       setMenuOpen(false);

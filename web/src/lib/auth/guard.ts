@@ -22,3 +22,9 @@ export function useIsAdmin(): boolean {
   const { data: user } = useCurrentUser();
   return !!user && (user.role === "admin" || user.role === "super_admin");
 }
+
+/** Only a super admin may reassign a role or delete an account. */
+export function useIsSuperAdmin(): boolean {
+  const { data: user } = useCurrentUser();
+  return user?.role === "super_admin";
+}
