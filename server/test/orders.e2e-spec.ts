@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { HttpStatus } from '@nestjs/common';
+import { HttpStatus, Logger } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
@@ -31,7 +31,7 @@ import {
 } from './support/app.js';
 
 describe('Orders (e2e)', () => {
-  const { server, signUp, adminToken, createProduct, tinyPng } =
+  const { server, register, signUp, adminToken, createProduct, tinyPng } =
     createApi(testApp);
 
   beforeAll(async () => {
@@ -886,6 +886,86 @@ describe('Orders (e2e)', () => {
         .set('authorization', buyerAuth)
         .send({ unpaidOrderTtlHours: 12 })
         .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('reads mixed settings without unknown-setting warnings', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const product = await createProduct(admin).expect(HttpStatus.CREATED);
+      const variantId = product.body.data.variants[0].id as string;
+      const registered = await register().expect(HttpStatus.CREATED);
+      const buyerAuth = `Bearer ${registered.body.data.tokens.accessToken as string}`;
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+
+      await checkout(buyerAuth, { paymentMethod: 'manual' }).expect(
+        HttpStatus.FORBIDDEN,
+      );
+
+      const stored = {
+        passwordResetTtlMinutes: 120,
+        requireEmailVerification: false,
+        paymentProviders: ['manual', 'pakasir:payment_link'],
+        manualBankName: 'Bank Uji',
+        manualAccountNumber: '0012345678',
+        manualAccountName: 'SIMBA Uji',
+      };
+
+      const partial = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send(stored)
+        .expect(HttpStatus.OK);
+      expect(partial.body.data).toMatchObject({
+        ...stored,
+        unpaidOrderTtlHours: 24,
+      });
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ unpaidOrderTtlHours: 48 })
+        .expect(HttpStatus.OK);
+
+      const warn = vi.spyOn(Logger.prototype, 'warn');
+      try {
+        const reread = await request(server())
+          .get('/admin/settings')
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK);
+        expect(reread.body.data).toMatchObject({
+          ...stored,
+          unpaidOrderTtlHours: 48,
+        });
+        expect(warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('Ignoring unknown setting'),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+
+      const providers = await request(server())
+        .get('/payments/providers')
+        .expect(HttpStatus.OK);
+      expect(providers.body.data).toEqual({
+        providers: ['manual', 'pakasir:payment_link'],
+      });
+
+      const order = await checkout(buyerAuth, {
+        paymentMethod: 'manual',
+      }).expect(HttpStatus.CREATED);
+      expect(order.body.data).toMatchObject({
+        paymentMethod: 'manual',
+        paymentInstructions: {
+          bankName: 'Bank Uji',
+          accountNumber: '0012345678',
+          accountName: 'SIMBA Uji',
+        },
+      });
     });
 
     it('publishes pickup location and hours to buyers, and clears them', async () => {

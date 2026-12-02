@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
 import { ApiException } from '@/shared/http/exception.js';
@@ -148,7 +148,8 @@ export class SettingsService {
   async all(): Promise<Record<SettingKey, number>> {
     const rows = await this.db
       .select({ key: settings.key, value: settings.value })
-      .from(settings);
+      .from(settings)
+      .where(inArray(settings.key, Object.keys(SETTING_DEFS)));
 
     const values = {
       unpaid_order_ttl_hours: this.config.getOrThrow<number>(
