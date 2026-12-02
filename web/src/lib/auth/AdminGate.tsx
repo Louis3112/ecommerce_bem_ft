@@ -5,10 +5,10 @@ import { isAdminRole } from "./guard";
 
 /** Role gate: requireAdmin (beforeLoad) checks auth; this checks the async role. */
 export function AdminGate({ children }: { children: ReactNode }) {
-  const { refreshToken } = useSession();
+  const { accessToken, refreshToken, restored } = useSession();
   const { data: user, isLoading } = useMe(!!refreshToken);
 
-  if (isLoading) {
+  if ((!!refreshToken && !restored) || isLoading) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <div className="h-8 w-8 animate-pulse bg-muted" />
@@ -16,7 +16,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!isAdminRole(user?.role)) {
+  if (!refreshToken || !accessToken || !isAdminRole(user?.role)) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <p className="font-display text-2xl tracking-wide uppercase">
