@@ -243,3 +243,7 @@ Ketentuan model inventaris §6.3:
 - [ ] ⏸ `Board Period`, `Admin Ownership`, `Activity Log` (§10).
 - Di luar scope tetap: pembayaran tunai di tempat, validasi KTP/KTM, pencatatan stok tambahan/modal/pengeluaran, pembatalan setelah `paid`.
 - Delivery internal (zona + ongkir) sudah **di dalam** scope dan diterapkan.
+
+## 8. Future Work
+
+- [ ] Evaluasi Duitku POP sebagai pengganti Pakasir untuk link pembayaran per pesanan. Untuk uji coba di Sandbox, isi **Website Proyek** dengan URL HTTPS publik halaman depan SIMBA. **URL Callback Proyek** menggunakan URL HTTPS publik endpoint backend khusus Duitku untuk menerima notifikasi pembayaran. Endpoint ini belum tersedia; jangan gunakan `localhost` atau endpoint webhook Pakasir.
