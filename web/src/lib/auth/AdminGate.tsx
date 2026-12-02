@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useSession } from "../session/store";
 import { useMe } from "../api/hooks";
+import { isAdminRole } from "./guard";
 
 /** Role gate: requireAdmin (beforeLoad) checks auth; this checks the async role. */
 export function AdminGate({ children }: { children: ReactNode }) {
@@ -15,7 +16,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!user || user.role !== "admin") {
+  if (!isAdminRole(user?.role)) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <p className="font-display text-2xl tracking-wide uppercase">
