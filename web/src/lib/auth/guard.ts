@@ -18,9 +18,13 @@ export function useCurrentUser() {
 }
 
 /** Both staff roles, because `super_admin` is a superset of `admin`. */
+export function isAdminRole(role: string | undefined): boolean {
+  return role === "admin" || role === "super_admin";
+}
+
 export function useIsAdmin(): boolean {
   const { data: user } = useCurrentUser();
-  return !!user && (user.role === "admin" || user.role === "super_admin");
+  return isAdminRole(user?.role);
 }
 
 /** Only a super admin may reassign a role or delete an account. */
