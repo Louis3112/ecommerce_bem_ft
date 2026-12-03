@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowDownUp, ArrowRight, Check, ChevronDown } from "lucide-react";
+import { Select } from "radix-ui";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useCategories, useProducts } from "../lib/api/hooks";
@@ -107,28 +108,54 @@ function KatalogPage() {
             ))}
           </div>
           <div className="w-full md:ml-auto md:w-auto md:shrink-0">
-            <label
-              htmlFor="catalog-sort"
-              className="mb-1 block text-sm font-medium"
-            >
+            <label htmlFor="catalog-sort" className="sr-only">
               Urutkan produk
             </label>
-            <select
-              id="catalog-sort"
+            <Select.Root
               value={sort}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
+              onValueChange={(value) => {
                 const option = SORTS.find((item) => item.value === value);
                 if (option) setSort(option.value);
               }}
-              className="min-h-11 w-full rounded-none border border-border bg-secondary px-3 text-sm text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid"
             >
-              {SORTS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              <Select.Trigger
+                id="catalog-sort"
+                className="flex min-h-11 w-full items-center gap-2 border border-border bg-secondary px-3 text-sm text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid"
+              >
+                <ArrowDownUp aria-hidden="true" className="size-4 shrink-0" />
+                <Select.Value>
+                  {SORTS.find((option) => option.value === sort)?.label}
+                </Select.Value>
+                <Select.Icon asChild>
+                  <ChevronDown className="ml-auto size-4 shrink-0" />
+                </Select.Icon>
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Content
+                  position="popper"
+                  align="end"
+                  sideOffset={4}
+                  className="z-50 w-(--radix-select-trigger-width) border border-border bg-secondary text-sm text-secondary-foreground"
+                >
+                  <Select.Viewport className="max-h-(--radix-select-content-available-height)">
+                    <Select.Group>
+                      {SORTS.map((option) => (
+                        <Select.Item
+                          key={option.value}
+                          value={option.value}
+                          className="relative flex min-h-11 cursor-pointer items-center py-2 pr-3 pl-9 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                        >
+                          <Select.ItemIndicator className="absolute left-3">
+                            <Check aria-hidden="true" className="size-4" />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{option.label}</Select.ItemText>
+                        </Select.Item>
+                      ))}
+                    </Select.Group>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
           </div>
         </motion.div>
 

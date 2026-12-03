@@ -20,26 +20,18 @@ it("renders the labeled sort select and requests newest products", async () => {
 
   const markup = renderToStaticMarkup(<Catalog />);
   expect(markup).toMatch(
-    /<label\b[^>]*for="catalog-sort"[^>]*>Urutkan produk<\/label>/,
+    /<label\b[^>]*for="catalog-sort"[^>]*class="sr-only"[^>]*>Urutkan produk<\/label>/,
   );
-  const selects = markup.match(
-    /<select\b[^>]*id="catalog-sort"[^>]*>.*?<\/select>/g,
+  expect(markup).toMatch(
+    /<svg\b[^>]*lucide-arrow-down-up[^>]*aria-hidden="true"/,
   );
-  expect(selects).toHaveLength(1);
-  const options = Array.from(
-    (selects?.[0] ?? "").matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g),
-    ([, attributes, label]) => ({
-      label,
-      value: attributes.match(/\bvalue="([^"]*)"/)?.[1],
-      selected: /\sselected(?:\s|=|$)/.test(attributes),
-    }),
+  const triggers = markup.match(
+    /<button\b[^>]*id="catalog-sort"[^>]*>.*?<\/button>/g,
   );
-  expect(options).toEqual([
-    { label: "Terbaru", value: "newest", selected: true },
-    { label: "Termurah", value: "price_asc", selected: false },
-    { label: "Termahal", value: "price_desc", selected: false },
-    { label: "Nama", value: "name", selected: false },
-  ]);
+  expect(triggers).toHaveLength(1);
+  expect(triggers?.[0]).toContain('role="combobox"');
+  expect(triggers?.[0]).toContain('aria-expanded="false"');
+  expect(triggers?.[0]).toContain(">Terbaru</span>");
   expect(useProducts).toHaveBeenCalledWith(
     expect.objectContaining({ sort: "newest" }),
   );
