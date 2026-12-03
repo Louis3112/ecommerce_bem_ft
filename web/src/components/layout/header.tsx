@@ -4,7 +4,8 @@ import { useSession } from "../../lib/session/store";
 import { UserMenu } from "./user-menu";
 
 export function Header() {
-  const { refreshToken } = useSession();
+  const { accessToken, refreshToken } = useSession();
+  const hasActiveSession = Boolean(accessToken && refreshToken);
   const { data: user } = useMe(!!refreshToken);
   const { data: cart } = useCart(!!refreshToken);
   const count =
@@ -46,7 +47,7 @@ export function Header() {
             )}
           </Link>
         </nav>
-        {user && "name" in user ? (
+        {hasActiveSession && user && "name" in user ? (
           <UserMenu />
         ) : (
           <Link
