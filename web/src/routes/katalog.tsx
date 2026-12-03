@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { useCategories, useProducts } from "../lib/api/hooks";
@@ -100,18 +100,35 @@ function KatalogPage() {
               </Button>
             ))}
           </div>
-          <div className="flex gap-1">
-            {SORTS.map((option) => (
-              <Button
-                key={option.value}
-                variant={sort === option.value ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setSort(option.value)}
-                className={cn(sort !== option.value && "text-ink")}
-              >
-                {option.label}
-              </Button>
-            ))}
+          <div
+            role="group"
+            aria-label="Urutan produk"
+            className="flex flex-wrap gap-2"
+          >
+            {SORTS.map((option) => {
+              const isActive = sort === option.value;
+              return (
+                <Button
+                  key={option.value}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={isActive}
+                  onClick={() => setSort(option.value)}
+                  className={cn(
+                    "min-h-11 min-w-11 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid focus-visible:ring-0",
+                    isActive
+                      ? "bg-background text-foreground hover:bg-background hover:text-foreground"
+                      : "text-ink",
+                  )}
+                >
+                  <span aria-hidden="true" className="size-4 shrink-0">
+                    {isActive && <Check />}
+                  </span>
+                  {option.label}
+                </Button>
+              );
+            })}
           </div>
         </motion.div>
 
