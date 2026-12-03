@@ -14,6 +14,7 @@ import { Input } from "../../ui/input";
 import { cn } from "../../../lib/utils";
 import {
   FIELD,
+  SELECT_FIELD,
   LABEL,
   NO_CATEGORY,
   PANEL,
@@ -198,7 +199,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             </label>
             <select
               id="edit-status"
-              className={FIELD}
+              className={SELECT_FIELD}
               value={status}
               onChange={(event) =>
                 setStatus(event.target.value as ProductStatus)
@@ -217,7 +218,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             </label>
             <select
               id="edit-category"
-              className={FIELD}
+              className={SELECT_FIELD}
               value={categoryPick}
               onChange={(event) => setCategoryPick(event.target.value)}
             >

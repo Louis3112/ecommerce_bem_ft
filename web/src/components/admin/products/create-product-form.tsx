@@ -8,6 +8,7 @@ import { Input } from "../../ui/input";
 import { cn } from "../../../lib/utils";
 import {
   FIELD,
+  SELECT_FIELD,
   LABEL,
   parseRupiah,
   productSaveError,
@@ -100,7 +101,7 @@ export function CreateProductForm({
           </label>
           <select
             id="new-category"
-            className={FIELD}
+            className={SELECT_FIELD}
             value={categoryId}
             onChange={(event) => setCategoryId(event.target.value)}
           >
