@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useCategories, useProducts } from "../lib/api/hooks";
 import { QueryState } from "../components/ui/QueryState";
@@ -34,11 +34,17 @@ function KatalogPage() {
   const navigate = Route.useNavigate();
   const [sort, setSort] = useState<SortValue>("newest");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedQuery(query), 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   const { data: categories } = useCategories();
   const { data, isLoading, isError, error, refetch } = useProducts({
     category,
-    search: query || undefined,
+    search: debouncedQuery || undefined,
     sort,
   });
 
