@@ -1,4 +1,5 @@
 import { useProducts } from "../../lib/api/hooks";
+import { useShowGuestLinks } from "../../lib/auth/guest";
 import { useIsMobile, useReducedMotion } from "./useMedia";
 import { OneShotDesktop } from "./one-shot-desktop";
 import { OneShotStatic } from "./one-shot-static";
@@ -10,12 +11,15 @@ import { OneShotStatic } from "./one-shot-static";
 export function OneShot() {
   const reduced = useReducedMotion();
   const mobile = useIsMobile();
+  const showGuestLinks = useShowGuestLinks();
   const { data, isLoading } = useProducts({ sort: "newest" });
   const products = (data ?? []).slice(0, 4);
 
   // Static layout hides its goods section, so use it whenever there's nothing real to show.
   if (reduced || mobile || isLoading || products.length === 0) {
-    return <OneShotStatic products={products} />;
+    return (
+      <OneShotStatic products={products} showGuestLinks={showGuestLinks} />
+    );
   }
-  return <OneShotDesktop products={products} />;
+  return <OneShotDesktop products={products} showGuestLinks={showGuestLinks} />;
 }

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, Clock, Mail, MapPin } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useShowGuestLinks } from "../../lib/auth/guest";
 import { useToasts } from "../ui/Toasts";
 
 function DropListForm() {
@@ -74,6 +75,7 @@ const FOOTER_SOCIALS = [
 ];
 
 export function Footer() {
+  const showGuestLinks = useShowGuestLinks();
   const year = new Date().getFullYear();
 
   return (
@@ -179,24 +181,28 @@ export function Footer() {
             Akun
           </p>
           <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
-            <li>
-              <Link
-                to="/login"
-                search={{ returnTo: "/" }}
-                className="link-sweep transition-colors hover:text-foreground"
-              >
-                Masuk
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/register"
-                search={{}}
-                className="link-sweep transition-colors hover:text-foreground"
-              >
-                Daftar akun
-              </Link>
-            </li>
+            {showGuestLinks && (
+              <>
+                <li>
+                  <Link
+                    to="/login"
+                    search={{ returnTo: "/" }}
+                    className="link-sweep transition-colors hover:text-foreground"
+                  >
+                    Masuk
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/register"
+                    search={{}}
+                    className="link-sweep transition-colors hover:text-foreground"
+                  >
+                    Daftar akun
+                  </Link>
+                </li>
+              </>
+            )}
             <li>
               <a
                 href="mailto:ft@unesa.ac.id"

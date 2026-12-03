@@ -20,7 +20,13 @@ import {
 } from "./manifesto";
 import { useStripTravel } from "./use-strip-travel";
 
-export function OneShotDesktop({ products }: { products: ProductSummary[] }) {
+export function OneShotDesktop({
+  products,
+  showGuestLinks,
+}: {
+  products: ProductSummary[];
+  showGuestLinks: boolean;
+}) {
   const ref = useRef<HTMLElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const travel = useStripTravel(stripRef);
@@ -173,12 +179,14 @@ export function OneShotDesktop({ products }: { products: ProductSummary[] }) {
               Lihat katalog
               <ArrowRight className="size-4" strokeWidth={2.5} />
             </Link>
-            <Link
-              to="/register"
-              className="inline-flex items-center gap-2 border border-border px-8 py-4 text-sm font-bold tracking-widest text-foreground uppercase transition-colors hover:border-volt hover:text-volt"
-            >
-              Daftar akun
-            </Link>
+            {showGuestLinks && (
+              <Link
+                to="/register"
+                className="inline-flex items-center gap-2 border border-border px-8 py-4 text-sm font-bold tracking-widest text-foreground uppercase transition-colors hover:border-volt hover:text-volt"
+              >
+                Daftar akun
+              </Link>
+            )}
           </motion.div>
         </motion.div>
 
@@ -287,12 +295,14 @@ export function OneShotDesktop({ products }: { products: ProductSummary[] }) {
                   Lihat katalog
                   <ArrowRight className="size-4" strokeWidth={2.5} />
                 </Link>
-                <Link
-                  to="/register"
-                  className="border-2 border-volt-foreground px-8 py-4 text-sm font-bold tracking-widest uppercase transition-transform hover:-translate-y-0.5"
-                >
-                  Daftar akun
-                </Link>
+                {showGuestLinks && (
+                  <Link
+                    to="/register"
+                    className="border-2 border-volt-foreground px-8 py-4 text-sm font-bold tracking-widest uppercase transition-transform hover:-translate-y-0.5"
+                  >
+                    Daftar akun
+                  </Link>
+                )}
               </div>
             </motion.div>
           </div>

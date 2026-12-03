@@ -16,3 +16,9 @@ export async function requireGuest(): Promise<void> {
     throw new RefreshError("transient");
   }
 }
+
+export function useShowGuestLinks(): boolean {
+  return useSession(
+    (state) => state.restored && !state.accessToken && !state.refreshToken,
+  );
+}
