@@ -4,9 +4,10 @@ import { useSession } from "../../lib/session/store";
 import { UserMenu } from "./user-menu";
 
 export function Header() {
-  const { accessToken, refreshToken } = useSession();
+  const { accessToken, refreshToken, restored } = useSession();
   const hasActiveSession = Boolean(accessToken && refreshToken);
-  const { data: user } = useMe(!!refreshToken);
+  const { data: user, isPending } = useMe(!!refreshToken);
+  const isAccountLoading = !restored || (hasActiveSession && isPending);
   const { data: cart } = useCart(!!refreshToken);
   const count =
     cart && "itemCount" in cart && typeof cart.itemCount === "number"
@@ -47,7 +48,11 @@ export function Header() {
             )}
           </Link>
         </nav>
-        {hasActiveSession && user && "name" in user ? (
+        {isAccountLoading ? (
+          <div className="h-8 w-20 shrink-0 bg-muted" role="status">
+            <span className="sr-only">Memuat akun</span>
+          </div>
+        ) : hasActiveSession && user && "name" in user ? (
           <UserMenu />
         ) : (
           <Link
