@@ -7,6 +7,7 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 import { restoreSession } from "../lib/auth/refresh";
+import { useSession } from "../lib/session/store";
 import { Toasts } from "../components/ui/Toasts";
 import { Preloader } from "../components/landing/Preloader";
 import { Header } from "../components/layout/header";
@@ -21,7 +22,9 @@ export const Route = createRootRoute({
     });
 
     useEffect(() => {
-      void restoreSession();
+      if (!useSession.getState().restored) {
+        void restoreSession();
+      }
     }, []);
     return (
       <div className="flex min-h-screen flex-col bg-background text-foreground">
