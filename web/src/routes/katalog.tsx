@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useCategories, useProducts } from "../lib/api/hooks";
@@ -87,7 +87,7 @@ function KatalogPage() {
             placeholder="Cari hoodie, kaos…"
             className="w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-xs"
           />
-          <div className="flex flex-1 flex-wrap gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <Button
               variant={category ? "outline" : "default"}
               size="sm"
@@ -106,35 +106,29 @@ function KatalogPage() {
               </Button>
             ))}
           </div>
-          <div
-            role="group"
-            aria-label="Urutan produk"
-            className="flex flex-wrap gap-2"
-          >
-            {SORTS.map((option) => {
-              const isActive = sort === option.value;
-              return (
-                <Button
-                  key={option.value}
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={isActive}
-                  onClick={() => setSort(option.value)}
-                  className={cn(
-                    "min-h-11 min-w-11 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid focus-visible:ring-0",
-                    isActive
-                      ? "bg-background text-foreground hover:bg-background hover:text-foreground"
-                      : "text-ink",
-                  )}
-                >
-                  <span aria-hidden="true" className="size-4 shrink-0">
-                    {isActive && <Check />}
-                  </span>
+          <div className="w-full md:ml-auto md:w-auto md:shrink-0">
+            <label
+              htmlFor="catalog-sort"
+              className="mb-1 block text-sm font-medium"
+            >
+              Urutkan produk
+            </label>
+            <select
+              id="catalog-sort"
+              value={sort}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                const option = SORTS.find((item) => item.value === value);
+                if (option) setSort(option.value);
+              }}
+              className="min-h-11 w-full rounded-none border border-border bg-secondary px-3 text-sm text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid"
+            >
+              {SORTS.map((option) => (
+                <option key={option.value} value={option.value}>
                   {option.label}
-                </Button>
-              );
-            })}
+                </option>
+              ))}
+            </select>
           </div>
         </motion.div>
 

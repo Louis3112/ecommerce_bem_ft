@@ -10,7 +10,7 @@ vi.mock("../../lib/api/hooks", () => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-it("marks only the default sort button and requests newest products", async () => {
+it("renders the labeled sort select and requests newest products", async () => {
   vi.spyOn(Route, "useSearch").mockReturnValue({});
   vi.spyOn(Route, "useNavigate").mockReturnValue(vi.fn());
   const Catalog = Route.options.component;
@@ -19,22 +19,27 @@ it("marks only the default sort button and requests newest products", async () =
   await Catalog.preload?.();
 
   const markup = renderToStaticMarkup(<Catalog />);
-  const group = markup.match(
-    /<div[^>]*role="group"[^>]*aria-label="Urutan produk"[^>]*>(.*?)<\/div>/,
-  )?.[1];
-  expect(group).toBeDefined();
-  const buttons = group?.match(/<button\b.*?<\/button>/g) ?? [];
-  expect(buttons).toHaveLength(4);
-  expect(
-    buttons.filter((button) => button.includes('aria-pressed="false"')),
-  ).toHaveLength(3);
-  const active = buttons.filter((button) =>
-    button.includes('aria-pressed="true"'),
+  expect(markup).toMatch(
+    /<label\b[^>]*for="catalog-sort"[^>]*>Urutkan produk<\/label>/,
   );
-  expect(active).toHaveLength(1);
-  expect(active[0]).toMatch(/Terbaru<\/button>$/);
-  expect(active[0]).toMatch(/aria-hidden="true"[^>]*><svg[^>]*lucide-check/);
-  expect(buttons.filter((button) => button.includes("<svg"))).toEqual(active);
+  const selects = markup.match(
+    /<select\b[^>]*id="catalog-sort"[^>]*>.*?<\/select>/g,
+  );
+  expect(selects).toHaveLength(1);
+  const options = Array.from(
+    (selects?.[0] ?? "").matchAll(/<option\b([^>]*)>([^<]*)<\/option>/g),
+    ([, attributes, label]) => ({
+      label,
+      value: attributes.match(/\bvalue="([^"]*)"/)?.[1],
+      selected: /\sselected(?:\s|=|$)/.test(attributes),
+    }),
+  );
+  expect(options).toEqual([
+    { label: "Terbaru", value: "newest", selected: true },
+    { label: "Termurah", value: "price_asc", selected: false },
+    { label: "Termahal", value: "price_desc", selected: false },
+    { label: "Nama", value: "name", selected: false },
+  ]);
   expect(useProducts).toHaveBeenCalledWith(
     expect.objectContaining({ sort: "newest" }),
   );
