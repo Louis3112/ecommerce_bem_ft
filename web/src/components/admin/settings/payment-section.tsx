@@ -14,7 +14,6 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
   const updateMut = useUpdateSettings();
   const [checkoutEnabled, setCheckoutEnabled] = useState(true);
   const [manualEnabled, setManualEnabled] = useState(true);
-  const [linkEnabled, setLinkEnabled] = useState(false);
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
@@ -22,8 +21,6 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
 
   useEffect(() => {
     if (data && !ready) {
-      const providers = data.paymentProviders ?? [];
-      setLinkEnabled(providers.includes("pakasir:payment_link"));
       setCheckoutEnabled(data.checkoutEnabled);
       setManualEnabled(data.manualEnabled);
       setBankName(data.manualBankName ?? "");
@@ -63,26 +60,6 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
           }),
         onError: (err) => {
           setManualEnabled(!next);
-          push({ kind: "error", message: settingsSaveError(err) });
-        },
-      },
-    );
-  };
-
-  const toggleLink = (next: boolean) => {
-    setLinkEnabled(next);
-    updateMut.mutate(
-      { paymentProviders: next ? ["pakasir:payment_link"] : [] },
-      {
-        onSuccess: () =>
-          push({
-            kind: "success",
-            message: next
-              ? "QRIS / VA / Lainnya aktif."
-              : "QRIS / VA / Lainnya disembunyikan dari checkout.",
-          }),
-        onError: (err) => {
-          setLinkEnabled(!next);
           push({ kind: "error", message: settingsSaveError(err) });
         },
       },
@@ -195,21 +172,6 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
             </p>
           </>
         ) : null}
-
-        <div className="sm:max-w-xs">
-          <TogglePair
-            value={linkEnabled}
-            onChange={toggleLink}
-            trueLabel="Aktif"
-            falseLabel="Mati"
-            label="QRIS / VA / Lainnya"
-            disabled={updateMut.isPending}
-          />
-        </div>
-        <p className="-mt-2 text-xs text-muted-foreground">
-          Bayar via halaman Pakasir. Pembeli kembali ke pesanan setelah bayar.
-          Minimal satu metode harus tetap aktif.
-        </p>
 
         {manualEnabled ? (
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
