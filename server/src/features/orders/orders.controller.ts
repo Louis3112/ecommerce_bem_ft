@@ -172,7 +172,7 @@ export class OrdersController {
   @ApiOperation({
     summary: 'Cancel your own order',
     description:
-      'Only while it waits for payment. A paid order has to be cancelled by the store.',
+      'Only while it waits for payment. Once payment is confirmed the order cannot be cancelled.',
   })
   @ApiDataResponse(OrderDto, { description: 'Order cancelled' })
   @ApiStandardErrors()

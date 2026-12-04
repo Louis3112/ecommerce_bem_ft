@@ -141,8 +141,10 @@ export function clearSession(): void {
  * 401 clears the session — a transient failure keeps the token so the next
  * request can retry the refresh instead of dumping a still-valid login.
  */
-export async function restoreSession(): Promise<void> {
-  if (consumeGoogleFragment()) {
+export async function restoreSession(options?: {
+  consumeGoogle?: boolean;
+}): Promise<void> {
+  if (options?.consumeGoogle !== false && consumeGoogleFragment()) {
     return;
   }
 

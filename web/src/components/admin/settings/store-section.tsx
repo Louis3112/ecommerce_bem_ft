@@ -27,6 +27,8 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
   const [deliveryEnabled, setDeliveryEnabled] = useState(true);
   const [requireEmailVerification, setRequireEmailVerification] =
     useState(true);
+  const [pickupLocation, setPickupLocation] = useState("");
+  const [pickupHours, setPickupHours] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -35,6 +37,8 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
       setResetMinutes(String(data.passwordResetTtlMinutes));
       setDeliveryEnabled(data.deliveryEnabled);
       setRequireEmailVerification(data.requireEmailVerification);
+      setPickupLocation(data.pickupLocation ?? "");
+      setPickupHours(data.pickupHours ?? "");
       setReady(true);
     }
   }, [data, ready]);
@@ -57,10 +61,19 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
       });
       return;
     }
+    if (pickupLocation.length > 500 || pickupHours.length > 500) {
+      push({
+        kind: "error",
+        message: "Lokasi dan jam pengambilan maksimal 500 karakter.",
+      });
+      return;
+    }
     updateMut.mutate(
       {
         unpaidOrderTtlHours: ttl,
         passwordResetTtlMinutes: reset,
+        pickupLocation,
+        pickupHours,
       },
       {
         onSuccess: () =>
@@ -180,6 +193,39 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
           />
           <p className="mt-1.5 text-xs text-muted-foreground">
             Lewat batas ini tautannya tidak bisa dipakai lagi. Isi 5–1440.
+          </p>
+        </div>
+        <div>
+          <label className={LABEL} htmlFor="pengaturan-pickup-lokasi">
+            Lokasi pengambilan
+          </label>
+          <Input
+            id="pengaturan-pickup-lokasi"
+            className="rounded-none"
+            maxLength={500}
+            value={pickupLocation}
+            onChange={(event) => setPickupLocation(event.target.value)}
+            placeholder="Gedung A1 Fakultas Teknik UNESA, Ketintang"
+          />
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Ditampilkan di pesanan ambil di counter. Kosongkan untuk
+            menyembunyikannya.
+          </p>
+        </div>
+        <div>
+          <label className={LABEL} htmlFor="pengaturan-pickup-jam">
+            Jam operasional pengambilan
+          </label>
+          <Input
+            id="pengaturan-pickup-jam"
+            className="rounded-none"
+            maxLength={500}
+            value={pickupHours}
+            onChange={(event) => setPickupHours(event.target.value)}
+            placeholder="Senin–Jumat 08.00–16.00 WIB"
+          />
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Jam buka counter pengambilan. Kosongkan untuk menyembunyikannya.
           </p>
         </div>
         <div className="sm:col-span-2">

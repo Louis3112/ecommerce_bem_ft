@@ -126,6 +126,46 @@ describe('Cart (e2e)', () => {
       });
     });
 
+    it('exposes the variant model on the cart line', async () => {
+      const token = await adminToken();
+      const created = await createProduct(token, {
+        name: 'Faculty Workshirt',
+        variants: [
+          { size: 'M', color: 'Black', model: 'Regular', stock: 3 },
+          { size: 'M', color: 'Black', model: 'Oversized', stock: 3 },
+        ],
+      }).expect(HttpStatus.CREATED);
+      const [regular, oversized] = created.body.data.variants;
+      const session = await signUp({ email: 'model-shopper@example.com' });
+      const auth = `Bearer ${session.tokens.accessToken}`;
+
+      await addItem(auth, regular.id).expect(HttpStatus.OK);
+      const response = await addItem(auth, oversized.id).expect(HttpStatus.OK);
+      const models = new Map(
+        response.body.data.items.map(
+          (item: { variantId: string; model: string }) => [
+            item.variantId,
+            item.model,
+          ],
+        ),
+      );
+
+      expect(models.get(regular.id)).toBe('Regular');
+      expect(models.get(oversized.id)).toBe('Oversized');
+
+      // The same data comes back on a fresh read, not just the write response.
+      const cart = await getCart(auth).expect(HttpStatus.OK);
+      const line = cart.body.data.items.find(
+        (item: { variantId: string }) => item.variantId === oversized.id,
+      );
+
+      expect(line).toMatchObject({
+        size: 'M',
+        color: 'Black',
+        model: 'Oversized',
+      });
+    });
+
     it('increments when the same variant is added again', async () => {
       const { auth, variants } = await shopper();
       const black = variants.find((variant) => variant.color === 'Matte Black');

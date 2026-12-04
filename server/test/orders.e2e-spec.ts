@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { HttpStatus } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { HttpStatus, Logger } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
   afterAll,
@@ -13,11 +13,13 @@ import {
   vi,
 } from 'vitest';
 import { MailService } from '@/platform/notifications/mail.service.js';
+import { isUniqueViolation } from '@/platform/database/postgres.errors.js';
 import { orders } from '@/platform/database/schema/orders.js';
 import { toOrderId } from '@/shared/auth/entity-id.js';
 import { setFetchForTests } from '@/platform/payments/pakasir/pakasir.client.js';
 import { OrderExpiryService } from '@/features/orders/order-expiry.service.js';
 import { OrdersService } from '@/features/orders/orders.service.js';
+import { withUniquePickupCode } from '@/features/orders/admin/orders.service.js';
 import { VouchersService } from '@/features/orders/vouchers.service.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
 import { createApi } from './support/api.js';
@@ -29,7 +31,7 @@ import {
 } from './support/app.js';
 
 describe('Orders (e2e)', () => {
-  const { server, signUp, adminToken, createProduct, tinyPng } =
+  const { server, register, signUp, adminToken, createProduct, tinyPng } =
     createApi(testApp);
 
   beforeAll(async () => {
@@ -47,7 +49,12 @@ describe('Orders (e2e)', () => {
   describe('orders', () => {
     /** A published product, a signed in buyer with two of them in the cart. */
     const prepare = async (
-      options: { stock?: number; quantity?: number; price?: number } = {},
+      options: {
+        stock?: number;
+        quantity?: number;
+        price?: number;
+        model?: string;
+      } = {},
     ) => {
       const admin = await adminToken();
       const created = await createProduct(admin, {
@@ -59,6 +66,7 @@ describe('Orders (e2e)', () => {
             color: 'Black',
             stock: options.stock ?? 5,
             ...(options.price === undefined ? {} : { price: options.price }),
+            ...(options.model === undefined ? {} : { model: options.model }),
           },
         ],
       }).expect(HttpStatus.CREATED);
@@ -121,7 +129,10 @@ describe('Orders (e2e)', () => {
     };
 
     it('turns the cart into an order and clears the cart', async () => {
-      const { auth, variantId } = await prepare({ price: 159000 });
+      const { auth, variantId } = await prepare({
+        price: 159000,
+        model: 'Oversized',
+      });
 
       const response = await checkout(auth, { note: 'Ambil sore' }).expect(
         HttpStatus.CREATED,
@@ -142,9 +153,10 @@ describe('Orders (e2e)', () => {
       expect(order.items).toEqual([
         expect.objectContaining({
           productName: 'Order Hoodie',
-          variantSku: 'ORDER-HOODIE-L-BLACK',
+          variantSku: 'ORDER-HOODIE-L-BLACK-OVERSIZED',
           size: 'L',
           color: 'Black',
+          model: 'Oversized',
           unitPrice: 159000,
           quantity: 2,
           lineTotal: 318000,
@@ -305,7 +317,7 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.CONFLICT);
 
       expect(refused.body.error.message).toBe(
-        'An order that is paid can only be cancelled by the store',
+        'A paid order cannot be cancelled',
       );
     });
 
@@ -466,7 +478,7 @@ describe('Orders (e2e)', () => {
       expect(await stockOf(variantId)).toBe(1);
     });
 
-    it('returns stock when a paid order is cancelled by the store', async () => {
+    it('refuses to cancel a paid order and leaves its stock taken', async () => {
       const { admin, auth, variantId } = await prepare({
         stock: 5,
         quantity: 2,
@@ -481,14 +493,23 @@ describe('Orders (e2e)', () => {
 
       expect(await stockOf(variantId)).toBe(3);
 
-      const cancelled = await request(server())
+      const refused = await request(server())
         .post(`/admin/orders/${order.id}/cancel`)
         .set('authorization', adminAuth)
         .send({ reason: 'Barang rusak saat dikemas' })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.message).toBe(
+        'An order that is paid cannot be cancelled',
+      );
+
+      const kept = await request(server())
+        .get(`/admin/orders/${order.id}`)
+        .set('authorization', adminAuth)
         .expect(HttpStatus.OK);
 
-      expect(cancelled.body.data.status).toBe('cancelled');
-      expect(await stockOf(variantId)).toBe(5);
+      expect(kept.body.data.status).toBe('paid');
+      expect(await stockOf(variantId)).toBe(3);
     });
 
     it('walks paid to processing to completed, and stops there', async () => {
@@ -713,6 +734,88 @@ describe('Orders (e2e)', () => {
       send.mockRestore();
     });
 
+    it('never confirms an order the sweep cancelled, even when the gateway says it was paid', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 9,
+        quantity: 2,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      expect(await stockOf(variantId)).toBe(9);
+
+      // Gateway order, aged past the 24 hour window, paid at the provider only
+      // after the sweep had already retired it.
+      await testApp.db
+        .update(orders)
+        .set({
+          paymentMethod: 'pakasir:qris',
+          paymentReference: 'txn-late-1',
+          createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+        })
+        .where(eq(orders.id, order.id));
+
+      let gatewayCalls = 0;
+      setFetchForTests(async () => {
+        gatewayCalls += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            txn_id: 'txn-late-1',
+            order_id: order.orderNumber,
+            amount: order.total,
+            is_sandbox: true,
+            status: 'completed',
+            completed_at: new Date().toISOString(),
+          }),
+        } as Response;
+      });
+
+      try {
+        const expiry = testApp.app.get(OrderExpiryService);
+        expect(await expiry.expireUnpaidOrders()).toBe(1);
+      } finally {
+        setFetchForTests(null);
+      }
+
+      // Cancelled orders are not offered to the gateway check at all.
+      expect(gatewayCalls).toBe(0);
+
+      const swept = await request(server())
+        .get(`/orders/${order.id}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.OK);
+
+      expect(swept.body.data.status).toBe('cancelled');
+
+      // Money arriving after this point is refunded by hand: an out-of-band
+      // admin refund, no system feature. Confirming would resurrect the order.
+      const refused = await request(server())
+        .post(`/admin/orders/${order.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.CONFLICT);
+
+      expect(refused.body.error.message).toBe(
+        'An order that is cancelled cannot be paid again',
+      );
+
+      const kept = await request(server())
+        .get(`/admin/orders/${order.id}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(kept.body.data).toMatchObject({
+        status: 'cancelled',
+        paidAt: null,
+      });
+      expect(await stockOf(variantId)).toBe(9);
+
+      send.mockRestore();
+    });
+
     it('lets the admin read and change the expiry window', async () => {
       const admin = await adminToken();
       const adminAuth = `Bearer ${admin}`;
@@ -734,6 +837,8 @@ describe('Orders (e2e)', () => {
         manualBankName: 'BCA',
         manualAccountNumber: '1234567890',
         manualAccountName: 'FT UNESA Store',
+        pickupLocation: null,
+        pickupHours: null,
       });
 
       // Partial update: only the field sent is written.
@@ -781,6 +886,166 @@ describe('Orders (e2e)', () => {
         .set('authorization', buyerAuth)
         .send({ unpaidOrderTtlHours: 12 })
         .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('reads mixed settings without unknown-setting warnings', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const product = await createProduct(admin).expect(HttpStatus.CREATED);
+      const variantId = product.body.data.variants[0].id as string;
+      const registered = await register().expect(HttpStatus.CREATED);
+      const buyerAuth = `Bearer ${registered.body.data.tokens.accessToken as string}`;
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+
+      await checkout(buyerAuth, { paymentMethod: 'manual' }).expect(
+        HttpStatus.FORBIDDEN,
+      );
+
+      const stored = {
+        passwordResetTtlMinutes: 120,
+        requireEmailVerification: false,
+        paymentProviders: ['manual', 'pakasir:payment_link'],
+        manualBankName: 'Bank Uji',
+        manualAccountNumber: '0012345678',
+        manualAccountName: 'SIMBA Uji',
+      };
+
+      const partial = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send(stored)
+        .expect(HttpStatus.OK);
+      expect(partial.body.data).toMatchObject({
+        ...stored,
+        unpaidOrderTtlHours: 24,
+      });
+
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ unpaidOrderTtlHours: 48 })
+        .expect(HttpStatus.OK);
+
+      const warn = vi.spyOn(Logger.prototype, 'warn');
+      try {
+        const reread = await request(server())
+          .get('/admin/settings')
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK);
+        expect(reread.body.data).toMatchObject({
+          ...stored,
+          unpaidOrderTtlHours: 48,
+        });
+        expect(warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('Ignoring unknown setting'),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+
+      const providers = await request(server())
+        .get('/payments/providers')
+        .expect(HttpStatus.OK);
+      expect(providers.body.data).toEqual({
+        providers: ['manual', 'pakasir:payment_link'],
+      });
+
+      const order = await checkout(buyerAuth, {
+        paymentMethod: 'manual',
+      }).expect(HttpStatus.CREATED);
+      expect(order.body.data).toMatchObject({
+        paymentMethod: 'manual',
+        paymentInstructions: {
+          bankName: 'Bank Uji',
+          accountNumber: '0012345678',
+          accountName: 'SIMBA Uji',
+        },
+      });
+    });
+
+    it('publishes pickup location and hours to buyers, and clears them', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+
+      const saved = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({
+          pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+          pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+        })
+        .expect(HttpStatus.OK);
+
+      expect(saved.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+        pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+      });
+
+      // The status route is public: no token, same values.
+      const status = await request(server())
+        .get('/store/status')
+        .expect(HttpStatus.OK);
+
+      expect(status.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1 Fakultas Teknik UNESA, Ketintang',
+        pickupHours: 'Senin-Jumat 08.00-16.00 WIB',
+      });
+
+      // Free text is still bounded by the column.
+      await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: 'x'.repeat(501) })
+        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+
+      // Empty clears; the public status reports null, not an empty string.
+      const cleared = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '', pickupHours: '' })
+        .expect(HttpStatus.OK);
+
+      expect(cleared.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
+
+      const after = await request(server())
+        .get('/store/status')
+        .expect(HttpStatus.OK);
+
+      expect(after.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
+
+      // Whitespace is padding, not content: it clears the field like "" does.
+      const padded = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '   ', pickupHours: '  ' })
+        .expect(HttpStatus.OK);
+
+      expect(padded.body.data).toMatchObject({
+        pickupLocation: null,
+        pickupHours: null,
+      });
+
+      const trimmed = await request(server())
+        .patch('/admin/settings')
+        .set('authorization', adminAuth)
+        .send({ pickupLocation: '  Gedung A1  ', pickupHours: ' 08.00-16.00 ' })
+        .expect(HttpStatus.OK);
+
+      expect(trimmed.body.data).toMatchObject({
+        pickupLocation: 'Gedung A1',
+        pickupHours: '08.00-16.00',
+      });
     });
 
     it('expires on the admin window, not the env default', async () => {
@@ -1004,6 +1269,136 @@ describe('Orders (e2e)', () => {
       ).body.data;
 
       expect(confirmedDelivery.pickupCode).toBeNull();
+
+      send.mockRestore();
+    });
+
+    it('never hands out the same pickup code twice', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 40,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const codes: string[] = [];
+
+      for (let index = 0; index < 6; index += 1) {
+        // Checkout empties the cart, so every order needs its own line.
+        await request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 1 })
+          .expect(HttpStatus.OK);
+
+        const order = (await checkout(auth).expect(HttpStatus.CREATED)).body
+          .data;
+
+        const confirmed = (
+          await request(server())
+            .post(`/admin/orders/${order.id}/confirm-payment`)
+            .set('authorization', adminAuth)
+            .expect(HttpStatus.OK)
+        ).body.data;
+
+        codes.push(confirmed.pickupCode);
+      }
+
+      expect(codes).toHaveLength(6);
+      expect(new Set(codes).size).toBe(6);
+
+      for (const code of codes) {
+        expect(code).toMatch(/^[BCDFGHJKMPQRSTVWXYZ23456789]{6}$/);
+      }
+
+      // The generator is not what keeps the codes apart, the column is.
+      const clash = await testApp.db
+        .update(orders)
+        .set({ pickupCode: codes[0] })
+        .where(eq(orders.pickupCode, codes[1]))
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+      expect(isUniqueViolation(clash)).toBe(true);
+
+      send.mockRestore();
+    });
+
+    it('retries a pickup code the table already holds, in the same transaction', async () => {
+      const send = vi
+        .spyOn(MailService.prototype, 'send')
+        .mockResolvedValue(undefined);
+      const { admin, auth, variantId } = await prepare({
+        stock: 6,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const addToCart = () =>
+        request(server())
+          .post('/cart/items')
+          .set('authorization', auth)
+          .send({ variantId, quantity: 1 })
+          .expect(HttpStatus.OK);
+
+      const first = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const taken = (
+        await request(server())
+          .post(`/admin/orders/${first.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data.pickupCode as string;
+
+      await addToCart();
+      const second = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+
+      // Two mints spend the code already in the table, the third is free.
+      // The retry only works if each attempt is rolled back on its own.
+      const fresh = taken === '222222' ? '333333' : '222222';
+      const minted: string[] = [];
+      const mint = (): string => {
+        const code = minted.length < 2 ? taken : fresh;
+        minted.push(code);
+        return code;
+      };
+
+      await testApp.db.transaction(async (tx) => {
+        const rows = await withUniquePickupCode(
+          (code) =>
+            tx.transaction((savepoint) =>
+              savepoint
+                .update(orders)
+                .set({
+                  status: 'paid',
+                  paidAt: new Date(),
+                  pickupCode: code,
+                  updatedAt: new Date(),
+                })
+                .where(
+                  and(
+                    eq(orders.id, second.id),
+                    eq(orders.status, 'pending_payment'),
+                  ),
+                )
+                .returning({ id: orders.id }),
+            ),
+          mint,
+        );
+
+        expect(rows).toHaveLength(1);
+      });
+
+      expect(minted).toEqual([taken, taken, fresh]);
+
+      const [stored] = await testApp.db
+        .select({ pickupCode: orders.pickupCode, status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, second.id));
+
+      expect(stored).toEqual({ pickupCode: fresh, status: 'paid' });
 
       send.mockRestore();
     });
@@ -1396,9 +1791,9 @@ describe('Orders (e2e)', () => {
       expect(cleared?.key).toBeNull();
 
       // Same rule through the admin path: a fresh product and buyer, receipt,
-      // confirm as the store, cancel as the store, and the bytes are gone
-      // there too. A second prepare() would re-register buyer@example.com,
-      // so the product is created directly and the buyer signed up fresh.
+      // cancel as the store while still unpaid, and the bytes are gone there
+      // too. A second prepare() would re-register buyer@example.com, so the
+      // product is created directly and the buyer signed up fresh.
       const secondAdmin = await adminToken();
       const secondAdminAuth = `Bearer ${secondAdmin}`;
       const secondCreated = await createProduct(secondAdmin, {
@@ -1426,11 +1821,6 @@ describe('Orders (e2e)', () => {
         .set('authorization', secondAuth)
         .attach('file', tinyPng(), 'bukti.png')
         .expect(HttpStatus.CREATED);
-
-      await request(server())
-        .post(`/admin/orders/${secondOrder.id}/confirm-payment`)
-        .set('authorization', secondAdminAuth)
-        .expect(HttpStatus.OK);
 
       await request(server())
         .post(`/admin/orders/${secondOrder.id}/cancel`)

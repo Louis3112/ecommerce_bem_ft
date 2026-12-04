@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
 import { ApiException } from '@/shared/http/exception.js';
@@ -11,6 +11,8 @@ import {
   MANUAL_ACCOUNT_NUMBER_KEY,
   MANUAL_BANK_NAME_KEY,
   MANUAL_ENABLED_KEY,
+  PICKUP_HOURS_KEY,
+  PICKUP_LOCATION_KEY,
   REQUIRE_EMAIL_VERIFICATION_KEY,
   SETTING_DEFS,
   isSettingKey,
@@ -108,6 +110,21 @@ export class SettingsService {
     return { bankName, accountNumber, accountName };
   }
 
+  /** Where and when buyers collect pickup orders; empty means unset. */
+  async pickupInfo(): Promise<{
+    location: string | null;
+    hours: string | null;
+  }> {
+    const location = await this.getRaw(PICKUP_LOCATION_KEY);
+    const hours = await this.getRaw(PICKUP_HOURS_KEY);
+
+    // Rows written before the trim on write could still carry padding.
+    return {
+      location: location?.trim() || null,
+      hours: hours?.trim() || null,
+    };
+  }
+
   async getRaw(key: string): Promise<string | undefined> {
     const rows = await this.db
       .select({ value: settings.value })
@@ -131,7 +148,8 @@ export class SettingsService {
   async all(): Promise<Record<SettingKey, number>> {
     const rows = await this.db
       .select({ key: settings.key, value: settings.value })
-      .from(settings);
+      .from(settings)
+      .where(inArray(settings.key, Object.keys(SETTING_DEFS)));
 
     const values = {
       unpaid_order_ttl_hours: this.config.getOrThrow<number>(
@@ -189,6 +207,8 @@ export class SettingsService {
       manualBankName?: string;
       manualAccountNumber?: string;
       manualAccountName?: string;
+      pickupLocation?: string;
+      pickupHours?: string;
     },
     // Structural, not PaymentRegistry: importing it would point the edge
     // settings→payments, recreating the cycle the registry was split to avoid.
@@ -247,6 +267,14 @@ export class SettingsService {
 
     if (body.manualAccountName !== undefined) {
       await this.setRaw(MANUAL_ACCOUNT_NAME_KEY, body.manualAccountName);
+    }
+
+    if (body.pickupLocation !== undefined) {
+      await this.setRaw(PICKUP_LOCATION_KEY, body.pickupLocation.trim());
+    }
+
+    if (body.pickupHours !== undefined) {
+      await this.setRaw(PICKUP_HOURS_KEY, body.pickupHours.trim());
     }
 
     if (body.paymentProviders !== undefined) {

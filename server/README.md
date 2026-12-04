@@ -78,6 +78,13 @@ the admin window and mails the buyer; one reminder goes out 2h before, skipped w
 a receipt exists. Confirming a pickup order mints a 6-character `pickupCode` for
 counter handover; delivery orders get none.
 
+### Late payment on an expired order
+
+The sweep cancels an unpaid order once its window closes, so a payment that lands
+afterwards is refused by the webhook (409): nothing reopens the order and no refund
+runs automatically. That money is refunded by hand, outside the system — BR-21 in
+`prd.md`, a policy that may change later.
+
 ### Numbers and snapshots
 
 Order numbers are `INV-YYYYMM-####` from a sequence (gaps possible). Items, zone
@@ -107,3 +114,21 @@ are single use and hashed; replay revokes every session. Login failures share on
 checkout needs a verified email, Google accounts skip verification. Routes are
 protected by default (`@Public()` opens, `@Roles()` restricts); auth routes are
 throttled.
+
+### Roles
+
+`customer`, `admin` and `super_admin`. A `super_admin` satisfies every `@Roles('admin')`
+route; `@Roles('super_admin')` is exact. Only a super admin may change a role or delete
+an account. A super-admin account itself cannot be reassigned, disabled, enabled or
+deleted through the API.
+
+There is no seed, environment variable or endpoint that mints the first super admin.
+Promote an existing account by hand, then have it sign in again or just use its current
+token, since the role is re-read on every request:
+
+```bash
+# -U/-d follow POSTGRES_USER/POSTGRES_DB from the compose file, defaulting to fp_manpro.
+docker compose exec postgres psql \
+  -U "${POSTGRES_USER:-fp_manpro}" -d "${POSTGRES_DB:-fp_manpro}" \
+  -c "UPDATE users SET role = 'super_admin' WHERE email = 'you@example.com';"
+```

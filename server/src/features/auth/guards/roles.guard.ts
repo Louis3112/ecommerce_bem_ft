@@ -27,7 +27,11 @@ export class RolesGuard implements CanActivate {
       throw ApiException.unauthorized('A valid access token is required');
     }
 
-    if (!required.includes(role)) {
+    const allowed =
+      required.includes(role) ||
+      (role === 'super_admin' && required.includes('admin'));
+
+    if (!allowed) {
       throw ApiException.forbidden(`Requires role: ${required.join(' or ')}`);
     }
 

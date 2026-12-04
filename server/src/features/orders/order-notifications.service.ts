@@ -1,13 +1,22 @@
 import { MailService } from '@/platform/notifications/mail.service.js';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { OrderDto } from './dto/order.dto.js';
+import type { OrderDto, OrderItemDto } from './dto/order.dto.js';
 
 const RUPIAH = new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
   maximumFractionDigits: 0,
 });
+
+/** Size, colour and model in one bracket, skipping whichever ones are absent. */
+function variantSuffix(item: OrderItemDto): string {
+  const parts = [item.size, item.color, item.model].filter(
+    (part): part is string => part !== null && part !== '',
+  );
+
+  return parts.length === 0 ? '' : ` (${parts.join(', ')})`;
+}
 
 const STATUS_ID: Record<OrderDto['status'], string> = {
   pending_payment: 'menunggu pembayaran',
@@ -137,12 +146,10 @@ export class OrderNotificationsService {
   }
 
   /**
-   * Tells the buyer their order is gone. `stockRestored` is true only on the
-   * admin path, where stock left the shelf at payment confirmation and came
-   * back. Buyer cancels and expiry cancel never moved stock, so the line about
-   * releasing it would be a lie on those paths and stays off.
+   * Tells the buyer their order is gone. Cancelling never touches stock, so
+   * there is no release line to walk back.
    */
-  async cancelled(order: OrderDto, stockRestored: boolean): Promise<void> {
+  async cancelled(order: OrderDto): Promise<void> {
     if (order.buyerEmail === null) {
       return;
     }
@@ -155,9 +162,6 @@ export class OrderNotificationsService {
         ...(order.cancelledReason === null
           ? []
           : ['', `Alasan: ${order.cancelledReason}`]),
-        ...(stockRestored
-          ? []
-          : ['', 'Stok yang sempat ditahan sudah dilepas.']),
         '',
         'Kalau kamu sudah transfer, uangmu akan dikembalikan oleh toko.',
       ].join('\n'),
@@ -168,7 +172,7 @@ export class OrderNotificationsService {
     return [
       ...order.items.map(
         (item) =>
-          `${item.quantity} x ${item.productName}${item.size === null ? '' : ` (${item.size}${item.color === null ? '' : `, ${item.color}`})`} ${RUPIAH.format(item.lineTotal)}`,
+          `${item.quantity} x ${item.productName}${variantSuffix(item)} ${RUPIAH.format(item.lineTotal)}`,
       ),
       '',
       `Subtotal: ${RUPIAH.format(order.subtotal)}`,

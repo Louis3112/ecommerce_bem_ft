@@ -69,6 +69,7 @@ interface CartLine {
   variantSku: string;
   size: string | null;
   color: string | null;
+  model: string | null;
   productStatus: string;
 }
 
@@ -175,6 +176,7 @@ export class OrdersService {
           variantSku: productVariants.sku,
           size: productVariants.size,
           color: productVariants.color,
+          model: productVariants.model,
           productStatus: products.status,
           basePrice: products.basePrice,
         })
@@ -218,6 +220,7 @@ export class OrdersService {
         variantSku: line.variantSku,
         size: line.size,
         color: line.color,
+        model: line.model,
         productStatus: line.productStatus,
       }));
 
@@ -326,6 +329,7 @@ export class OrdersService {
           variantSku: line.variantSku,
           size: line.size,
           color: line.color,
+          model: line.model,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
           lineTotal: line.unitPrice * line.quantity,
@@ -522,8 +526,8 @@ export class OrdersService {
   }
 
   /**
-   * Only while unpaid: cancelling a paid order is an admin action, because it has
-   * to return stock that the payment confirmation already took.
+   * Only while unpaid. Once payment is confirmed the order is the store's to
+   * fulfil, so the buyer cannot walk away from it.
    */
   async cancelOwnOrder(
     userId: string,
@@ -541,9 +545,7 @@ export class OrdersService {
     }
 
     if (order.status !== 'pending_payment') {
-      throw ApiException.conflict(
-        `An order that is ${order.status} can only be cancelled by the store`,
-      );
+      throw ApiException.conflict('A paid order cannot be cancelled');
     }
 
     const cancelled = await this.cancelUnpaid(
@@ -561,11 +563,11 @@ export class OrdersService {
   }
 
   /**
-   * The one node every cancellation funnels through: buyer, admin-unpaid and
-   * sweep. Moves the row under a status predicate so racers cannot both win,
-   * deletes the receipt file so dead orders keep no transfer photos, and
-   * mails the buyer. The admin-paid path does not enter here: returning stock
-   * is a different node, owned by `OrdersAdminService.cancel`.
+   * The one node every cancellation funnels through: buyer, admin and sweep.
+   * Moves the row under a status predicate so racers cannot both win, deletes
+   * the receipt file so dead orders keep no transfer photos, and mails the
+   * buyer. Only an unpaid order can reach it, which is why nothing restores
+   * stock here.
    */
   async cancelUnpaid(orderId: OrderId, reason: string): Promise<boolean> {
     const updated = await this.db
@@ -600,7 +602,7 @@ export class OrdersService {
     const cancelled = await this.getById(toOrderId(row.id));
     await notifySafely(
       this.logger,
-      () => this.notifications.cancelled(cancelled, false),
+      () => this.notifications.cancelled(cancelled),
       `Cancellation mail for ${orderId}`,
     );
 
@@ -862,6 +864,7 @@ export class OrdersService {
         variantSku: item.variantSku,
         size: item.size,
         color: item.color,
+        model: item.model,
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,

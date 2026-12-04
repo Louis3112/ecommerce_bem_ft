@@ -15,6 +15,7 @@ interface VariantContext {
   sku: string;
   size: string | null;
   color: string | null;
+  model: string | null;
   variantPrice: number | null;
   stock: number;
   productId: string;
@@ -50,6 +51,7 @@ export class CartService {
         sku: productVariants.sku,
         size: productVariants.size,
         color: productVariants.color,
+        model: productVariants.model,
         variantPrice: productVariants.price,
         stock: productVariants.stock,
         productId: products.id,
@@ -82,6 +84,7 @@ export class CartService {
           productSlug: line.productSlug,
           size: line.size,
           color: line.color,
+          model: line.model,
           imageUrl: images.get(line.productId) ?? null,
           quantity: line.quantity,
           unitPrice,
@@ -265,6 +268,7 @@ export class CartService {
         sku: productVariants.sku,
         size: productVariants.size,
         color: productVariants.color,
+        model: productVariants.model,
         variantPrice: productVariants.price,
         stock: productVariants.stock,
         productId: products.id,

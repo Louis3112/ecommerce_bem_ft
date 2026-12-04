@@ -120,11 +120,15 @@ export class CatalogAdminService {
         const variants = input.variants?.length ? input.variants : [{}];
 
         for (const [index, variant] of variants.entries()) {
+          // Whitespace means "no model", the same as an empty string or null.
+          const model = variant.model?.trim() || null;
+
           await tx.insert(productVariants).values({
             productId: created.id,
             sku: await this.resolveSku(variant, slug),
             size: variant.size ?? null,
             color: variant.color ?? null,
+            model,
             price: variant.price ?? null,
             stock: variant.stock ?? 0,
             position: variant.position ?? index,
@@ -222,14 +226,24 @@ export class CatalogAdminService {
       }
     }
 
+    // Whitespace means "no model", the same as an empty string or null, so the
+    // free-text field never stores padding.
+    const model = input.model?.trim() || null;
+
     try {
       await this.db.insert(productVariants).values({
         productId,
         sku:
           input.sku ??
-          (await this.generateSku(product.slug, input.size, input.color)),
+          (await this.generateSku(
+            product.slug,
+            input.size,
+            input.color,
+            model ?? undefined,
+          )),
         size: input.size ?? null,
         color: input.color ?? null,
+        model,
         price: input.price ?? null,
         stock: input.stock ?? 0,
         position: input.position ?? 0,
@@ -237,7 +251,7 @@ export class CatalogAdminService {
     } catch (error) {
       throw asConflictOrRethrow(
         error,
-        'This product already has a variant with that size and colour',
+        'This product already has a variant with that size, colour and model',
       );
     }
 
@@ -249,23 +263,35 @@ export class CatalogAdminService {
     variantId: string,
     input: UpdateVariantDto,
   ): Promise<ProductDetailDto> {
-    const updated = await this.db
-      .update(productVariants)
-      .set({
-        ...(input.size === undefined ? {} : { size: input.size }),
-        ...(input.color === undefined ? {} : { color: input.color }),
-        ...(input.price === undefined ? {} : { price: input.price }),
-        ...(input.stock === undefined ? {} : { stock: input.stock }),
-        ...(input.position === undefined ? {} : { position: input.position }),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(productVariants.id, variantId),
-          eq(productVariants.productId, productId),
-        ),
-      )
-      .returning({ id: productVariants.id });
+    let updated: { id: string }[];
+
+    try {
+      updated = await this.db
+        .update(productVariants)
+        .set({
+          ...(input.size === undefined ? {} : { size: input.size }),
+          ...(input.color === undefined ? {} : { color: input.color }),
+          ...(input.model === undefined
+            ? {}
+            : { model: input.model?.trim() || null }),
+          ...(input.price === undefined ? {} : { price: input.price }),
+          ...(input.stock === undefined ? {} : { stock: input.stock }),
+          ...(input.position === undefined ? {} : { position: input.position }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(productVariants.id, variantId),
+            eq(productVariants.productId, productId),
+          ),
+        )
+        .returning({ id: productVariants.id });
+    } catch (error) {
+      throw asConflictOrRethrow(
+        error,
+        'This product already has a variant with that size, colour and model',
+      );
+    }
 
     if (updated.length === 0) {
       throw ApiException.notFound(
@@ -413,9 +439,10 @@ export class CatalogAdminService {
   private resolveSku(
     variant: CreateVariantDto,
     productSlug: string,
+    model: string = variant.model?.trim() ?? '',
   ): Promise<string> {
     return variant.sku === undefined
-      ? this.generateSku(productSlug, variant.size, variant.color)
+      ? this.generateSku(productSlug, variant.size, variant.color, model)
       : Promise.resolve(variant.sku);
   }
 
@@ -423,8 +450,9 @@ export class CatalogAdminService {
     productSlug: string,
     size?: string,
     color?: string,
+    model?: string,
   ): Promise<string> {
-    const base = [productSlug, size, color]
+    const base = [productSlug, size, color, model]
       .filter((part): part is string => part !== undefined && part !== '')
       .map((part) => slugify(part))
       .join('-')

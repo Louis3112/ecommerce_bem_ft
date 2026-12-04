@@ -46,9 +46,19 @@ export class CreateVariantDto {
   color?: string;
 
   @ApiPropertyOptional({
+    example: 'Oversized',
     description:
-      'Generated from the product slug, size and colour when omitted',
-    example: 'hoodie-l-black',
+      'Null for products whose variants differ by size and colour alone',
+  })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  model?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Generated from the product slug, size, colour and model when omitted',
+    example: 'hoodie-l-black-oversized',
   })
   @IsString()
   @MaxLength(64)
@@ -216,6 +226,16 @@ export class UpdateVariantDto {
   color?: string;
 
   @ApiPropertyOptional({
+    example: 'Oversized',
+    nullable: true,
+    description: 'Pass null to clear it',
+  })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  model?: string | null;
+
+  @ApiPropertyOptional({
     example: 159000,
     nullable: true,
     description: 'Pass null to clear it',
@@ -311,6 +331,9 @@ export class VariantDto {
 
   @ApiPropertyOptional({ nullable: true, example: 'Black' })
   color: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
+  model: string | null;
 
   @ApiProperty({
     description:

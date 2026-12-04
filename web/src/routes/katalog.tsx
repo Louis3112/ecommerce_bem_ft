@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { ArrowDownUp, ArrowRight, Check, ChevronDown } from "lucide-react";
+import { Select } from "radix-ui";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useCategories, useProducts } from "../lib/api/hooks";
 import { QueryState } from "../components/ui/QueryState";
@@ -34,11 +35,17 @@ function KatalogPage() {
   const navigate = Route.useNavigate();
   const [sort, setSort] = useState<SortValue>("newest");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedQuery(query), 300);
+    return () => clearTimeout(timeout);
+  }, [query]);
 
   const { data: categories } = useCategories();
   const { data, isLoading, isError, error, refetch } = useProducts({
     category,
-    search: query || undefined,
+    search: debouncedQuery || undefined,
     sort,
   });
 
@@ -81,7 +88,7 @@ function KatalogPage() {
             placeholder="Cari hoodie, kaos…"
             className="w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-xs"
           />
-          <div className="flex flex-1 flex-wrap gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <Button
               variant={category ? "outline" : "default"}
               size="sm"
@@ -100,18 +107,55 @@ function KatalogPage() {
               </Button>
             ))}
           </div>
-          <div className="flex gap-1">
-            {SORTS.map((option) => (
-              <Button
-                key={option.value}
-                variant={sort === option.value ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setSort(option.value)}
-                className={cn(sort !== option.value && "text-ink")}
+          <div className="w-full md:ml-auto md:w-auto md:shrink-0">
+            <label htmlFor="catalog-sort" className="sr-only">
+              Urutkan produk
+            </label>
+            <Select.Root
+              value={sort}
+              onValueChange={(value) => {
+                const option = SORTS.find((item) => item.value === value);
+                if (option) setSort(option.value);
+              }}
+            >
+              <Select.Trigger
+                id="catalog-sort"
+                className="flex min-h-11 w-full items-center gap-2 border border-border bg-secondary px-3 text-sm text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background focus-visible:outline-solid"
               >
-                {option.label}
-              </Button>
-            ))}
+                <ArrowDownUp aria-hidden="true" className="size-4 shrink-0" />
+                <Select.Value>
+                  {SORTS.find((option) => option.value === sort)?.label}
+                </Select.Value>
+                <Select.Icon asChild>
+                  <ChevronDown className="ml-auto size-4 shrink-0" />
+                </Select.Icon>
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Content
+                  position="popper"
+                  align="end"
+                  sideOffset={4}
+                  className="z-50 w-(--radix-select-trigger-width) border border-border bg-secondary text-sm text-secondary-foreground"
+                >
+                  <Select.Viewport className="max-h-(--radix-select-content-available-height)">
+                    <Select.Group>
+                      {SORTS.map((option) => (
+                        <Select.Item
+                          key={option.value}
+                          value={option.value}
+                          className="relative flex min-h-11 cursor-pointer items-center py-2 pr-3 pl-9 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                        >
+                          <Select.ItemIndicator className="absolute left-3">
+                            <Check aria-hidden="true" className="size-4" />
+                          </Select.ItemIndicator>
+                          <Select.ItemText>{option.label}</Select.ItemText>
+                        </Select.Item>
+                      ))}
+                    </Select.Group>
+                  </Select.Viewport>
+                </Select.Content>
+              </Select.Portal>
+            </Select.Root>
           </div>
         </motion.div>
 
