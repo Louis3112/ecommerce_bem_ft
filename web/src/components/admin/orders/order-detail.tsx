@@ -325,7 +325,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                       <p className="text-[11px] font-bold tracking-[0.2em] text-muted-foreground uppercase">
                         QRIS
                       </p>
-                      <div className="mt-2 w-fit border border-border bg-white p-2">
+                      <div className="mt-2 w-fit overflow-hidden border border-border">
                         <img
                           src={qrisUrl}
                           alt="QRIS pembayaran"

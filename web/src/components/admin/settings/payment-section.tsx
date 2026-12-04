@@ -244,7 +244,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
                     type="button"
                     onClick={() => setQrisOpen(true)}
                     aria-label="Perbesar gambar QRIS"
-                    className="group w-fit cursor-zoom-in border border-border bg-white p-3 transition-colors hover:border-volt"
+                    className="group w-fit cursor-zoom-in overflow-hidden border border-border transition-colors hover:border-volt"
                   >
                     <img
                       src={qrisPreview}

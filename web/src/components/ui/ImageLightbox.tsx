@@ -75,13 +75,11 @@ export function ImageLightbox({
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.28, ease: EASE }}
           >
-            <div className="border border-border bg-white p-4 shadow-2xl sm:p-6">
-              <img
-                src={src}
-                alt={alt}
-                className="max-h-[78svh] max-w-[84vw] object-contain select-none"
-              />
-            </div>
+            <img
+              src={src}
+              alt={alt}
+              className="max-h-[82svh] max-w-[90vw] object-contain shadow-2xl select-none"
+            />
             {caption && (
               <p className="text-center text-xs font-bold tracking-[0.2em] text-foreground/80 uppercase">
                 {caption}
