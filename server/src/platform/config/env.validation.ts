@@ -128,18 +128,6 @@ class EnvironmentVariables {
   @IsOptional()
   PAYMENT_INSTRUCTIONS?: string;
 
-  @IsString()
-  @IsOptional()
-  PAKASIR_SLUG?: string;
-
-  @IsString()
-  @IsOptional()
-  PAKASIR_API_KEY?: string;
-
-  @IsString()
-  @IsOptional()
-  PAKASIR_WEBHOOK_SECRET?: string;
-
   @IsEnum(StorageDriver)
   @IsOptional()
   STORAGE_DRIVER: StorageDriver = StorageDriver.Local;
@@ -230,9 +218,6 @@ export function validateEnvironment(
     PAYMENT_ACCOUNT_NUMBER: validated.PAYMENT_ACCOUNT_NUMBER,
     PAYMENT_ACCOUNT_NAME: validated.PAYMENT_ACCOUNT_NAME,
     PAYMENT_INSTRUCTIONS: validated.PAYMENT_INSTRUCTIONS,
-    PAKASIR_SLUG: validated.PAKASIR_SLUG,
-    PAKASIR_API_KEY: validated.PAKASIR_API_KEY,
-    PAKASIR_WEBHOOK_SECRET: validated.PAKASIR_WEBHOOK_SECRET,
     STORAGE_DRIVER: validated.STORAGE_DRIVER,
     STORAGE_LOCAL_DIR: validated.STORAGE_LOCAL_DIR,
     STORAGE_PUBLIC_URL: validated.STORAGE_PUBLIC_URL,

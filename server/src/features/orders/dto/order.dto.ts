@@ -371,10 +371,9 @@ export class OrderDto {
     type: 'object',
     nullable: true,
     additionalProperties: { type: 'string' },
-    // Reference: https://pakasir.com/p/create-transaction, Response.
     // Carries qrString/vaNumber/paymentLink/expiredAt for gateway orders.
     description:
-      'Gateway payment payload (QR string, VA number, or link) for pakasir:* orders while unpaid',
+      'Gateway payment payload (QR string, VA number, or link) for gateway orders while unpaid',
   })
   paymentAction: Record<string, string> | null;
 }

@@ -24,9 +24,6 @@ export default defineConfig({
       STORAGE_PUBLIC_URL: 'http://localhost:3000/uploads',
       ADMIN_NOTIFICATION_EMAIL: 'store@example.com',
       FRONTEND_URL: 'http://localhost:5173',
-      PAKASIR_SLUG: 'test-slug',
-      PAKASIR_API_KEY: 'test-key',
-      PAKASIR_WEBHOOK_SECRET: '',
     },
   },
 });
