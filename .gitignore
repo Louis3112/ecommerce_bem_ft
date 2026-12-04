@@ -3,9 +3,7 @@
 .vscode
 
 # Local-only planning docs — never commit to GitHub
-/docs/superpowers/old/
-/AGENTS.md
-/prd.md
-/question.md
-/PRD-vs-implementation.md
+/docs/superpowers/.old/
+/docs
+# /prd.md
 /install.sh
