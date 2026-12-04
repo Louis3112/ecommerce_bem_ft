@@ -42,5 +42,7 @@ export {
   useDeleteVoucher,
   useAdminSettings,
   useUpdateSettings,
+  useUploadQris,
+  useDeleteQris,
 } from "./admin/settings";
 export { useExportOrders } from "./admin/export";

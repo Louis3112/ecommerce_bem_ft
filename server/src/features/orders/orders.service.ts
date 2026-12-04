@@ -97,7 +97,7 @@ export class OrdersService {
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
-  ) {}
+  ) { }
 
   /**
    * Turns the caller's cart into an order. Stock is checked, not reserved: the
@@ -752,17 +752,23 @@ export class OrdersService {
     }
 
     const bank = await this.settings.manualBank();
+    const qris = await this.settings.manualQris();
 
-    if (!bank) {
+    if (!bank && !qris) {
       return null;
     }
 
     const instructions = this.config.get<string>('PAYMENT_INSTRUCTIONS');
 
     return {
-      bankName: bank.bankName,
-      accountNumber: bank.accountNumber,
-      accountName: bank.accountName,
+      ...(bank
+        ? {
+          bankName: bank.bankName,
+          accountNumber: bank.accountNumber,
+          accountName: bank.accountName,
+        }
+        : {}),
+      ...(qris ? { qrisImageUrl: qris.url } : {}),
       ...(instructions === undefined || instructions === ''
         ? {}
         : { instructions }),

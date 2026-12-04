@@ -51,6 +51,8 @@ export {
   useDeleteVoucher,
   useAdminSettings,
   useUpdateSettings,
+  useUploadQris,
+  useDeleteQris,
   useInvalidateAdmin,
   useConfirmPayment,
   useUpdateOrderStatus,

@@ -217,15 +217,40 @@ export class OrderNotificationsService {
       ];
     }
 
-    return [
-      'Bayar dengan transfer ke:',
-      `${instructions.bankName} ${instructions.accountNumber}`,
-      `a.n. ${instructions.accountName}`,
-      ...(instructions.instructions === undefined
-        ? []
-        : ['', instructions.instructions]),
+    const lines: string[] = [];
+
+    if (
+      instructions.bankName &&
+      instructions.accountNumber &&
+      instructions.accountName
+    ) {
+      lines.push(
+        'Bayar dengan transfer ke:',
+        `${instructions.bankName} ${instructions.accountNumber}`,
+        `a.n. ${instructions.accountName}`,
+      );
+    }
+
+    if (instructions.qrisImageUrl) {
+      if (lines.length > 0) {
+        lines.push(
+          '',
+          'Atau scan QRIS yang tersedia di halaman detail pesananmu.',
+        );
+      } else {
+        lines.push('Scan QRIS yang tersedia di halaman detail pesananmu.');
+      }
+    }
+
+    if (instructions.instructions !== undefined) {
+      lines.push('', instructions.instructions);
+    }
+
+    lines.push(
       '',
       `Cantumkan nomor pesanan (${order.orderNumber}) di berita transfer.`,
-    ];
+    );
+
+    return lines;
   }
 }

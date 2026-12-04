@@ -11,6 +11,8 @@ import {
   MANUAL_ACCOUNT_NUMBER_KEY,
   MANUAL_BANK_NAME_KEY,
   MANUAL_ENABLED_KEY,
+  MANUAL_QRIS_STORAGE_KEY,
+  MANUAL_QRIS_URL_KEY,
   PICKUP_HOURS_KEY,
   PICKUP_LOCATION_KEY,
   REQUIRE_EMAIL_VERIFICATION_KEY,
@@ -108,6 +110,31 @@ export class SettingsService {
     }
 
     return { bankName, accountNumber, accountName };
+  }
+
+  /** Static QRIS image uploaded by an admin for manual payment instructions. */
+  async manualQris(): Promise<{ url: string; storageKey: string } | null> {
+    const url = (await this.getRaw(MANUAL_QRIS_URL_KEY))?.trim();
+    const storageKey = (await this.getRaw(MANUAL_QRIS_STORAGE_KEY))?.trim();
+
+    if (!url) {
+      return null;
+    }
+
+    return { url, storageKey: storageKey ?? '' };
+  }
+
+  async setManualQris(url: string, storageKey: string): Promise<void> {
+    await this.setRaw(MANUAL_QRIS_URL_KEY, url);
+    await this.setRaw(MANUAL_QRIS_STORAGE_KEY, storageKey);
+  }
+
+  async clearManualQris(): Promise<string | null> {
+    const previous = (await this.getRaw(MANUAL_QRIS_STORAGE_KEY))?.trim();
+    await this.setRaw(MANUAL_QRIS_URL_KEY, '');
+    await this.setRaw(MANUAL_QRIS_STORAGE_KEY, '');
+
+    return previous || null;
   }
 
   /** Where and when buyers collect pickup orders; empty means unset. */

@@ -37,3 +37,11 @@ export function productImageKey(mimeType: string, uuid: string): string {
 export function receiptKey(mimeType: string, uuid: string): string {
   return `receipts/${uuid}${extensionFor(mimeType)}`;
 }
+
+/**
+ * Stored raw, never lossy-recompressed: QRIS finder modules need crisp edges
+ * to scan reliably across phone cameras.
+ */
+export function qrisKey(mimeType: string, uuid: string): string {
+  return `settings/qris-${uuid}${extensionFor(mimeType)}`;
+}

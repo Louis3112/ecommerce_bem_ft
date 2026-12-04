@@ -4,6 +4,7 @@ import { Input } from "../../ui/input";
 import { QueryState } from "../../ui/QueryState";
 import { useToasts } from "../../ui/Toasts";
 import { ApiError } from "../../../lib/api/client";
+import { imageUrl } from "../../../lib/api/images";
 import {
   useAdminOrder,
   useCancelOrderAdmin,
@@ -292,26 +293,55 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
 
           {data.paymentInstructions &&
             typeof data.paymentInstructions === "object" &&
-            "bankName" in data.paymentInstructions &&
-            data.status === "pending_payment" && (
-              <div className="border border-volt bg-volt/10 p-4">
-                <p className="text-[11px] font-bold tracking-[0.2em] text-volt uppercase">
-                  Instruksi pembayaran
-                </p>
-                <p className="mt-2 font-display text-xl tracking-wide">
-                  {String(data.paymentInstructions.bankName)} —{" "}
-                  {String(data.paymentInstructions.accountNumber)}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  a.n. {String(data.paymentInstructions.accountName)}
-                </p>
-                {typeof data.paymentInstructions.instructions === "string" && (
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {data.paymentInstructions.instructions}
+            data.status === "pending_payment" &&
+            (() => {
+              const info = data.paymentInstructions;
+              const hasBank = Boolean(
+                info.bankName && info.accountNumber && info.accountName,
+              );
+              const qrisUrl = imageUrl(
+                typeof info.qrisImageUrl === "string"
+                  ? info.qrisImageUrl
+                  : undefined,
+              );
+              if (!hasBank && !qrisUrl) return null;
+              return (
+                <div className="border border-volt bg-volt/10 p-4">
+                  <p className="text-[11px] font-bold tracking-[0.2em] text-volt uppercase">
+                    Instruksi pembayaran
                   </p>
-                )}
-              </div>
-            )}
+                  {hasBank && (
+                    <>
+                      <p className="mt-2 font-display text-xl tracking-wide">
+                        {String(info.bankName)} — {String(info.accountNumber)}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        a.n. {String(info.accountName)}
+                      </p>
+                    </>
+                  )}
+                  {qrisUrl && (
+                    <div className={hasBank ? "mt-3" : "mt-2"}>
+                      <p className="text-[11px] font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                        QRIS
+                      </p>
+                      <div className="mt-2 w-fit border border-border bg-white p-2">
+                        <img
+                          src={qrisUrl}
+                          alt="QRIS pembayaran"
+                          className="max-h-48 w-auto object-contain"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {typeof info.instructions === "string" && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {info.instructions}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
           {data.status === "pending_payment" && (
             <div className="flex flex-col gap-3 border-t border-border pt-4">

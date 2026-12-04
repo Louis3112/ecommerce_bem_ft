@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { Maximize2 } from "lucide-react";
 import {
   useOrder,
   useStoreStatus,
@@ -7,8 +8,10 @@ import {
   useCancelOrder,
 } from "../../lib/api/hooks";
 import { ApiError } from "../../lib/api/client";
+import { imageUrl } from "../../lib/api/images";
 import { friendlyError } from "../../lib/errors";
 import { Button } from "../ui/button";
+import { ImageLightbox } from "../ui/ImageLightbox";
 import { formatIDR } from "../../lib/format";
 import { PaymentAction, asLabel } from "./payment-action";
 
@@ -58,6 +61,7 @@ export function OrderDetail({ id }: { id: string }) {
   const upload = useUploadReceipt(id);
   const cancel = useCancelOrder(id);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [qrisOpen, setQrisOpen] = useState(false);
 
   useEffect(() => {
     if (
@@ -94,12 +98,21 @@ export function OrderDetail({ id }: { id: string }) {
     return null;
   }
 
-  const instructions =
-    data.paymentInstructions &&
-    typeof data.paymentInstructions === "object" &&
-    "bankName" in data.paymentInstructions
+  const rawInstructions =
+    data.paymentInstructions && typeof data.paymentInstructions === "object"
       ? data.paymentInstructions
       : null;
+  const hasBankDetails = Boolean(
+    rawInstructions?.bankName &&
+    rawInstructions?.accountNumber &&
+    rawInstructions?.accountName,
+  );
+  const qrisUrl = imageUrl(
+    typeof rawInstructions?.qrisImageUrl === "string"
+      ? rawInstructions.qrisImageUrl
+      : undefined,
+  );
+  const instructions = hasBankDetails || qrisUrl ? rawInstructions : null;
   const pickupCode = asLabel(data.pickupCode);
   const pickupLocation = storeStatus?.pickupLocation || null;
   const pickupHours = storeStatus?.pickupHours || null;
@@ -160,13 +173,55 @@ export function OrderDetail({ id }: { id: string }) {
             <p className="text-xs font-bold tracking-[0.2em] text-volt uppercase">
               Instruksi pembayaran
             </p>
-            <p className="mt-2 font-display text-xl tracking-wide">
-              {String(instructions.bankName)} —{" "}
-              {String(instructions.accountNumber)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              a.n. {String(instructions.accountName)}
-            </p>
+            {hasBankDetails && (
+              <>
+                <p className="mt-2 font-display text-xl tracking-wide">
+                  {String(instructions.bankName)} —{" "}
+                  {String(instructions.accountNumber)}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  a.n. {String(instructions.accountName)}
+                </p>
+              </>
+            )}
+            {qrisUrl && (
+              <div className={hasBankDetails ? "mt-4" : "mt-3"}>
+                <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                  Scan QRIS
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQrisOpen(true)}
+                  aria-label="Perbesar gambar QRIS"
+                  className="group mt-2 block w-fit cursor-zoom-in border border-border bg-white p-3 transition-colors hover:border-volt"
+                >
+                  <img
+                    src={qrisUrl}
+                    alt="QRIS pembayaran"
+                    className="max-h-64 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrisOpen(true)}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.15em] text-volt uppercase underline-offset-4 hover:underline"
+                >
+                  <Maximize2
+                    className="size-3.5"
+                    strokeWidth={2.5}
+                    aria-hidden
+                  />
+                  Buka gambar QRIS
+                </button>
+                <ImageLightbox
+                  open={qrisOpen}
+                  src={qrisUrl}
+                  alt="QRIS pembayaran"
+                  caption="Scan QRIS untuk membayar"
+                  onClose={() => setQrisOpen(false)}
+                />
+              </div>
+            )}
             {typeof instructions.instructions === "string" && (
               <p className="mt-2 text-sm text-muted-foreground">
                 {instructions.instructions}
