@@ -17,8 +17,36 @@ function AdminProducts() {
   const isAdmin = useIsAdmin();
   const list = useAdminProducts(isAdmin);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createDirty, setCreateDirty] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
   const products = list.data ?? [];
+
+  const closeCreate = () => {
+    if (
+      createDirty &&
+      !window.confirm(
+        "Ada isian produk baru yang belum disimpan. Tutup dan buang draft?",
+      )
+    ) {
+      return;
+    }
+    setCreateDirty(false);
+    setCreateOpen(false);
+  };
+
+  const closeEdit = () => {
+    if (
+      editDirty &&
+      !window.confirm(
+        "Ada perubahan produk yang belum disimpan. Tutup dan buang perubahan?",
+      )
+    ) {
+      return;
+    }
+    setEditDirty(false);
+    setEditingId(null);
+  };
 
   return (
     <div>
@@ -72,27 +100,35 @@ function AdminProducts() {
 
       <Dialog
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={closeCreate}
         eyebrow="Kelola"
         title="Produk baru"
+        size="xl"
       >
         <CreateProductForm
-          onCancel={() => setCreateOpen(false)}
-          onCreated={(id) => {
+          onCancel={closeCreate}
+          onDirtyChange={setCreateDirty}
+          onCreated={() => {
+            setCreateDirty(false);
             setCreateOpen(false);
-            setEditingId(id);
           }}
         />
       </Dialog>
 
       <Dialog
         open={editingId !== null}
-        onClose={() => setEditingId(null)}
+        onClose={closeEdit}
         eyebrow="Kelola"
         title="Ubah produk"
         size="xl"
       >
-        {editingId ? <EditPanel key={editingId} productId={editingId} /> : null}
+        {editingId ? (
+          <EditPanel
+            key={editingId}
+            productId={editingId}
+            onDirtyChange={setEditDirty}
+          />
+        ) : null}
       </Dialog>
     </div>
   );

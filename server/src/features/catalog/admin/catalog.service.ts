@@ -13,7 +13,7 @@ import { optimizeImage } from '@/platform/storage/optimize-image.js';
 import { ApiException } from '@/shared/http/exception.js';
 import { ensureUniqueSlug, slugify } from '@/shared/text/slug.js';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { CatalogService } from '../catalog.service.js';
 import type {
@@ -21,6 +21,7 @@ import type {
   UpdateCategoryDto,
 } from '../dto/category.dto.js';
 import type {
+  BulkSaveProductDto,
   CreateImageDto,
   CreateProductDto,
   CreateVariantDto,
@@ -200,6 +201,198 @@ export class CatalogAdminService {
     return await this.catalog.getProductById(id);
   }
 
+  /**
+   * Commits product metadata, variant changes, and image metadata/order in one
+   * database transaction. Only fields sent on each variant update are written,
+   * so untouched stock cannot be overwritten by a stale form snapshot.
+   */
+  async saveProductBulk(
+    id: string,
+    input: BulkSaveProductDto,
+  ): Promise<ProductDetailDto> {
+    const existing = await this.findProductOrFail(id);
+
+    if (
+      input.product?.categoryId !== undefined &&
+      input.product.categoryId !== null
+    ) {
+      await this.assertCategoryExists(input.product.categoryId);
+    }
+
+    const nextSlug =
+      input.product?.slug === undefined
+        ? existing.slug
+        : await this.uniqueProductSlug(input.product.slug, id);
+
+    const removedImageKeys: string[] = [];
+
+    try {
+      await this.db.transaction(async (tx) => {
+        const now = new Date();
+
+        if (input.product !== undefined) {
+          const patch = input.product;
+          await tx
+            .update(products)
+            .set({
+              ...(patch.name === undefined ? {} : { name: patch.name }),
+              ...(patch.slug === undefined ? {} : { slug: nextSlug }),
+              ...(patch.description === undefined
+                ? {}
+                : { description: patch.description }),
+              ...(patch.basePrice === undefined
+                ? {}
+                : { basePrice: patch.basePrice }),
+              ...(patch.categoryId === undefined
+                ? {}
+                : { categoryId: patch.categoryId }),
+              ...(patch.status === undefined ? {} : { status: patch.status }),
+              updatedAt: now,
+            })
+            .where(eq(products.id, id));
+        }
+
+        // Delete removed variants first so recreating the same (size, color, model)
+        // or SKU in the same save succeeds cleanly.
+        for (const variantId of input.deleteVariantIds ?? []) {
+          const deleted = await tx
+            .delete(productVariants)
+            .where(
+              and(
+                eq(productVariants.id, variantId),
+                eq(productVariants.productId, id),
+              ),
+            )
+            .returning({ id: productVariants.id });
+
+          if (deleted.length === 0) {
+            throw ApiException.notFound(
+              `No variant ${variantId} on product ${id}`,
+            );
+          }
+        }
+
+        for (const variant of input.updateVariants ?? []) {
+          const updated = await tx
+            .update(productVariants)
+            .set({
+              ...(variant.size === undefined ? {} : { size: variant.size }),
+              ...(variant.color === undefined ? {} : { color: variant.color }),
+              ...(variant.model === undefined
+                ? {}
+                : { model: variant.model?.trim() || null }),
+              ...(variant.price === undefined ? {} : { price: variant.price }),
+              ...(variant.stock === undefined ? {} : { stock: variant.stock }),
+              ...(variant.position === undefined
+                ? {}
+                : { position: variant.position }),
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(productVariants.id, variant.id),
+                eq(productVariants.productId, id),
+              ),
+            )
+            .returning({ id: productVariants.id });
+
+          if (updated.length === 0) {
+            throw ApiException.notFound(
+              `No variant ${variant.id} on product ${id}`,
+            );
+          }
+        }
+
+        let fallbackPos = await this.nextVariantPosition(id);
+        for (const variant of input.createVariants ?? []) {
+          const model = variant.model?.trim() || null;
+          const sku = await this.resolveSku(variant, nextSlug, model ?? '');
+          const position =
+            variant.position !== undefined ? variant.position : fallbackPos++;
+
+          await tx.insert(productVariants).values({
+            productId: id,
+            sku,
+            size: variant.size ?? null,
+            color: variant.color ?? null,
+            model,
+            price: variant.price ?? null,
+            stock: variant.stock ?? 0,
+            position,
+          });
+        }
+
+        for (const imageId of input.deleteImageIds ?? []) {
+          const [deleted] = await tx
+            .delete(productImages)
+            .where(
+              and(
+                eq(productImages.id, imageId),
+                eq(productImages.productId, id),
+              ),
+            )
+            .returning({ storageKey: productImages.storageKey });
+
+          if (!deleted) {
+            throw ApiException.notFound(`No image ${imageId} on product ${id}`);
+          }
+
+          if (deleted.storageKey !== null) {
+            removedImageKeys.push(deleted.storageKey);
+          }
+        }
+
+        for (const image of input.updateImages ?? []) {
+          const updated = await tx
+            .update(productImages)
+            .set({
+              ...(image.alt === undefined ? {} : { alt: image.alt }),
+              ...(image.position === undefined
+                ? {}
+                : { position: image.position }),
+            })
+            .where(
+              and(
+                eq(productImages.id, image.id),
+                eq(productImages.productId, id),
+              ),
+            )
+            .returning({ id: productImages.id });
+
+          if (updated.length === 0) {
+            throw ApiException.notFound(
+              `No image ${image.id} on product ${id}`,
+            );
+          }
+        }
+
+        for (const [index, image] of (input.createImages ?? []).entries()) {
+          await tx.insert(productImages).values({
+            productId: id,
+            url: image.url,
+            alt: image.alt ?? null,
+            position: image.position ?? index,
+          });
+        }
+      });
+    } catch (error) {
+      if (error instanceof ApiException) {
+        throw error;
+      }
+      throw asConflictOrRethrow(
+        error,
+        'Duplicate slug, SKU, or variant combination on this product',
+      );
+    }
+
+    // Delete physical files only after the DB transaction committed safely.
+    for (const key of removedImageKeys) {
+      await this.storage.remove(key);
+    }
+
+    return await this.catalog.getProductById(id);
+  }
+
   async archiveProduct(id: string): Promise<void> {
     const archived = await this.db
       .update(products)
@@ -246,7 +439,7 @@ export class CatalogAdminService {
         model,
         price: input.price ?? null,
         stock: input.stock ?? 0,
-        position: input.position ?? 0,
+        position: input.position ?? (await this.nextVariantPosition(productId)),
       });
     } catch (error) {
       throw asConflictOrRethrow(
@@ -298,6 +491,57 @@ export class CatalogAdminService {
         `No variant ${variantId} on product ${productId}`,
       );
     }
+
+    return await this.catalog.getProductById(productId);
+  }
+
+  /**
+   * Rewrites every variant's position to its index in `variantIds` inside one
+   * transaction. Normalizing the whole list handles legacy rows that all share
+   * position 0 so a single up/down click always moves immediately.
+   */
+  async reorderVariants(
+    productId: string,
+    variantIds: string[],
+  ): Promise<ProductDetailDto> {
+    await this.findProductOrFail(productId);
+
+    const unique = new Set(variantIds);
+    if (unique.size !== variantIds.length) {
+      throw ApiException.badRequest('variantIds must not contain duplicates');
+    }
+
+    const existing = await this.db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId));
+
+    const existingIds = new Set(existing.map((row) => row.id));
+    if (
+      existingIds.size !== unique.size ||
+      variantIds.some((id) => !existingIds.has(id))
+    ) {
+      throw ApiException.badRequest(
+        'variantIds must match every variant on this product',
+      );
+    }
+
+    const now = new Date();
+    await this.db.transaction(async (tx) => {
+      for (let index = 0; index < variantIds.length; index += 1) {
+        const variantId = variantIds[index];
+        if (!variantId) continue;
+        await tx
+          .update(productVariants)
+          .set({ position: index, updatedAt: now })
+          .where(
+            and(
+              eq(productVariants.id, variantId),
+              eq(productVariants.productId, productId),
+            ),
+          );
+      }
+    });
 
     return await this.catalog.getProductById(productId);
   }
@@ -425,6 +669,17 @@ export class CatalogAdminService {
     });
 
     return await this.catalog.getProductById(productId);
+  }
+
+  private async nextVariantPosition(productId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ highest: max(productVariants.position) })
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId));
+
+    return row?.highest === null || row?.highest === undefined
+      ? 0
+      : row.highest + 1;
   }
 
   private async nextImagePosition(productId: string): Promise<number> {

@@ -13,6 +13,11 @@ type UpdateVariantBody = PathBody<
   "/admin/products/{id}/variants/{variantId}",
   "patch"
 >;
+type ReorderVariantsBody = PathBody<
+  "/admin/products/{id}/variants/reorder",
+  "patch"
+>;
+type BulkSaveProductBody = PathBody<"/admin/products/{id}/bulk", "patch">;
 type CreateImageBody = PathBody<"/admin/products/{id}/images", "post">;
 type UpdateImageBody = PathBody<
   "/admin/products/{id}/images/{imageId}",
@@ -60,6 +65,17 @@ export function useUpdateProduct(id: string) {
   );
 }
 
+export function useSaveProductBulk(id: string) {
+  return useAdminMutation((body: BulkSaveProductBody) =>
+    unwrap<ProductDetail>(
+      api.PATCH("/admin/products/{id}/bulk", {
+        params: { path: { id } },
+        body,
+      }),
+    ),
+  );
+}
+
 export function useCreateVariant(productId: string) {
   return useAdminMutation((body: CreateVariantBody) =>
     unwrap(
@@ -76,6 +92,17 @@ export function useUpdateVariant(productId: string, variantId: string) {
     unwrap(
       api.PATCH("/admin/products/{id}/variants/{variantId}", {
         params: { path: { id: productId, variantId } },
+        body,
+      }),
+    ),
+  );
+}
+
+export function useReorderVariants(productId: string) {
+  return useAdminMutation((body: ReorderVariantsBody) =>
+    unwrap<ProductDetail>(
+      api.PATCH("/admin/products/{id}/variants/reorder", {
+        params: { path: { id: productId } },
         body,
       }),
     ),

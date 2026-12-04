@@ -37,9 +37,11 @@ import { CatalogAdminService } from './catalog.service.js';
 import { CatalogService } from '../catalog.service.js';
 import {
   AdminProductQueryDto,
+  BulkSaveProductDto,
   CreateImageDto,
   CreateProductDto,
   CreateVariantDto,
+  ReorderVariantsDto,
   UpdateImageDto,
   UpdateProductDto,
   UpdateVariantDto,
@@ -91,6 +93,21 @@ export class AdminProductsController {
     return this.admin.createProduct(body);
   }
 
+  @Patch(':id/bulk')
+  @ApiOperation({
+    summary: 'Save product info, variants, and image changes atomically',
+    description:
+      'Commits product metadata, variant creates/updates/deletes/positions, and image updates/deletes/positions inside a single transaction.',
+  })
+  @ApiDataResponse(ProductDetailDto)
+  @ApiStandardErrors()
+  saveBulk(
+    @Param() params: UuidParam,
+    @Body() body: BulkSaveProductDto,
+  ): Promise<ProductDetailDto> {
+    return this.admin.saveProductBulk(params.id, body);
+  }
+
   @Patch(':id')
   @ApiOperation({
     summary: 'Update the product itself, not its variants or images',
@@ -129,6 +146,21 @@ export class AdminProductsController {
     @Body() body: CreateVariantDto,
   ): Promise<ProductDetailDto> {
     return this.admin.createVariant(params.id, body);
+  }
+
+  @Patch(':id/variants/reorder')
+  @ApiOperation({
+    summary: 'Reorder all variants of a product atomically',
+    description:
+      'Writes sequential 0..n-1 positions matching variantIds order in a single transaction.',
+  })
+  @ApiDataResponse(ProductDetailDto)
+  @ApiStandardErrors()
+  reorderVariants(
+    @Param() params: UuidParam,
+    @Body() body: ReorderVariantsDto,
+  ): Promise<ProductDetailDto> {
+    return this.admin.reorderVariants(params.id, body.variantIds);
   }
 
   @Patch(':id/variants/:variantId')

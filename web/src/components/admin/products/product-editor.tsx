@@ -1,48 +1,69 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  adminKeys,
   useAdminCategories,
-  useCreateProductImage,
-  useUpdateProduct,
+  useSaveProductBulk,
   useUploadProductImage,
 } from "../../../lib/api/hooks";
 import { useIsAdmin } from "../../../lib/auth/guard";
-import { useToasts } from "../../ui/Toasts";
 import { useRupiahInput } from "../../../lib/rupiah-input";
+import { cn } from "../../../lib/utils";
+import { useToasts } from "../../ui/Toasts";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { cn } from "../../../lib/utils";
 import {
   FIELD,
-  SELECT_FIELD,
   LABEL,
   NO_CATEGORY,
   PANEL,
+  SELECT_FIELD,
   STATUS_LABEL,
   STATUS_ORDER,
+  SectionTitle,
   parseRupiah,
-  photoError,
   productSaveError,
   refreshProducts,
   text,
   uploadError,
-  SectionTitle,
   type ProductDetail,
   type ProductStatus,
-  type Variant,
 } from "./shared";
-import { VariantRow } from "./variant-row";
-import { AddVariantForm } from "./add-variant-form";
-import { ProductPhotoItem } from "./product-photo-item";
+import {
+  buildBulkImagePayload,
+  buildBulkVariantPayload,
+  fromServerPhotos,
+  fromServerVariants,
+  isPhotosDirty,
+  isVariantsDirty,
+  validateDraftVariants,
+  type DraftPhoto,
+  type DraftVariant,
+} from "./draft";
+import { DraftVariantsSection } from "./draft-variants-section";
+import { DraftPhotosSection } from "./draft-photos-section";
 
-export function ProductEditor({ detail }: { detail: ProductDetail }) {
+function revokePhotoPreviews(photos: readonly DraftPhoto[]) {
+  for (const photo of photos) {
+    if (photo.kind === "file") {
+      URL.revokeObjectURL(photo.previewUrl);
+    }
+  }
+}
+
+export function ProductEditor({
+  detail,
+  onDirtyChange,
+}: {
+  detail: ProductDetail;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const isAdmin = useIsAdmin();
   const { data: categories } = useAdminCategories(isAdmin);
   const queryClient = useQueryClient();
   const { push } = useToasts();
-  const updateMut = useUpdateProduct(detail.id);
+  const bulkMut = useSaveProductBulk(detail.id);
   const uploadMut = useUploadProductImage(detail.id);
-  const createUrlMut = useCreateProductImage(detail.id);
 
   const [name, setName] = useState(detail.name);
   const price = useRupiahInput(String(detail.basePrice));
@@ -51,114 +72,172 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
   );
   const [status, setStatus] = useState<ProductStatus>(detail.status);
   const [categoryPick, setCategoryPick] = useState("");
+
+  const [draftVariants, setDraftVariants] = useState<DraftVariant[]>(() =>
+    fromServerVariants(detail.variants),
+  );
+  const [deletedVariantIds, setDeletedVariantIds] = useState<string[]>([]);
+
+  const [draftPhotos, setDraftPhotos] = useState<DraftPhoto[]>(() =>
+    fromServerPhotos(detail.images),
+  );
+  const [deletedImageIds, setDeletedImageIds] = useState<string[]>([]);
+
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [showUrlForm, setShowUrlForm] = useState(false);
-  const [urlText, setUrlText] = useState("");
-  const [urlAlt, setUrlAlt] = useState("");
-  const [urlFormError, setUrlFormError] = useState<string | null>(null);
+  const photosRef = useRef(draftPhotos);
+  useEffect(() => {
+    photosRef.current = draftPhotos;
+  }, [draftPhotos]);
+  useEffect(() => () => revokePhotoPreviews(photosRef.current), []);
 
   const currentCategory = text(detail.categoryName);
+  const originalDescription = text(detail.description) ?? "";
 
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const productDirty =
+    name.trim() !== detail.name ||
+    price.raw !== String(detail.basePrice) ||
+    description.trim() !== originalDescription ||
+    status !== detail.status ||
+    categoryPick !== "";
+
+  const variantsDirty = isVariantsDirty(draftVariants, deletedVariantIds);
+  const photosDirty = isPhotosDirty(draftPhotos, deletedImageIds);
+  const dirty = productDirty || variantsDirty || photosDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  const resetFromDetail = (nextDetail: ProductDetail) => {
+    revokePhotoPreviews(draftPhotos);
+    setName(nextDetail.name);
+    price.reset(String(nextDetail.basePrice));
+    setDescription(text(nextDetail.description) ?? "");
+    setStatus(nextDetail.status);
+    setCategoryPick("");
+    setDraftVariants(fromServerVariants(nextDetail.variants));
+    setDeletedVariantIds([]);
+    setDraftPhotos(fromServerPhotos(nextDetail.images));
+    setDeletedImageIds([]);
+    setFormError(null);
+  };
+
+  const handleDiscard = () => {
+    resetFromDetail(detail);
+    push({ kind: "success", message: "Perubahan draft dibatalkan." });
+  };
+
+  const handleSaveAll = async () => {
+    if (!dirty || saving) return;
+
     if (!name.trim()) {
       setFormError("Nama produk tidak boleh kosong.");
       return;
     }
-    const priceValue = parseRupiah(price.raw);
-    if (priceValue === null) {
-      setFormError("Harga harus angka rupiah lebih dari 0.");
+    const basePrice = parseRupiah(price.raw);
+    if (basePrice === null) {
+      setFormError("Harga dasar harus angka rupiah lebih dari 0.");
       return;
     }
+    const variantErr = validateDraftVariants(draftVariants);
+    if (variantErr) {
+      setFormError(variantErr);
+      return;
+    }
+
     setFormError(null);
-    updateMut.mutate(
-      {
-        name: name.trim(),
-        basePrice: priceValue,
-        description: description.trim(),
-        status,
-        ...(categoryPick === ""
-          ? {}
-          : {
-              categoryId: categoryPick === NO_CATEGORY ? null : categoryPick,
-            }),
-      },
-      {
-        onSuccess: () => {
-          refreshProducts(queryClient);
-          push({ kind: "success", message: "Perubahan produk tersimpan." });
-          setCategoryPick("");
-        },
-        onError: (err) =>
-          push({ kind: "error", message: productSaveError(err) }),
-      },
-    );
-  };
+    setSaving(true);
 
-  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      push({ kind: "error", message: "Pilih foto dulu." });
-      return;
-    }
-    const form = new FormData();
-    form.append("file", file);
-    uploadMut.mutate(form, {
-      onSuccess: () => {
-        refreshProducts(queryClient);
-        push({ kind: "success", message: "Foto produk diunggah." });
-      },
-      onError: (err) => push({ kind: "error", message: uploadError(err) }),
-    });
-  };
-
-  const sortedImages = [...detail.images].sort(
-    (a, b) => a.position - b.position,
-  );
-
-  const saveUrlImage = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const url = urlText.trim();
-    if (url === "") {
-      setUrlFormError("Isi URL gambar dulu.");
-      return;
-    }
-    let parsed: URL;
     try {
-      parsed = new URL(url);
-    } catch {
-      setUrlFormError("URL-nya kelihatan tidak valid. Coba periksa lagi.");
-      return;
+      const uploadedIds = new Map<string, string>();
+      const knownImageIds = new Set(detail.images.map((img) => img.id));
+      let latestDetail: ProductDetail = detail;
+
+      for (const photo of draftPhotos) {
+        if (photo.kind !== "file") continue;
+        const form = new FormData();
+        form.append("file", photo.file);
+        try {
+          latestDetail = await uploadMut.mutateAsync(form);
+        } catch (err) {
+          push({ kind: "error", message: uploadError(err) });
+          return;
+        }
+        const added = latestDetail.images.find(
+          (img) => !knownImageIds.has(img.id),
+        );
+        if (added) {
+          knownImageIds.add(added.id);
+          uploadedIds.set(photo.clientId, added.id);
+        }
+      }
+
+      const productPatch = productDirty
+        ? {
+            ...(name.trim() !== detail.name ? { name: name.trim() } : {}),
+            ...(basePrice !== detail.basePrice ? { basePrice } : {}),
+            ...(description.trim() !== originalDescription
+              ? { description: description.trim() }
+              : {}),
+            ...(status !== detail.status ? { status } : {}),
+            ...(categoryPick === ""
+              ? {}
+              : {
+                  categoryId:
+                    categoryPick === NO_CATEGORY ? null : categoryPick,
+                }),
+          }
+        : undefined;
+
+      const variantPayload = variantsDirty
+        ? buildBulkVariantPayload(draftVariants, deletedVariantIds)
+        : {};
+
+      const imagePayload = photosDirty
+        ? buildBulkImagePayload(draftPhotos, uploadedIds, deletedImageIds)
+        : {};
+
+      const bulkBody = {
+        ...(productPatch && Object.keys(productPatch).length > 0
+          ? { product: productPatch }
+          : {}),
+        ...variantPayload,
+        ...imagePayload,
+      };
+
+      const saved =
+        Object.keys(bulkBody).length > 0
+          ? await bulkMut.mutateAsync(bulkBody)
+          : latestDetail;
+
+      queryClient.setQueryData(adminKeys.product(detail.id), saved);
+      refreshProducts(queryClient);
+      resetFromDetail(saved);
+      push({ kind: "success", message: "Semua perubahan produk tersimpan." });
+    } catch (err) {
+      push({ kind: "error", message: productSaveError(err) });
+    } finally {
+      setSaving(false);
     }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      setUrlFormError("URL harus diawali http:// atau https://.");
-      return;
-    }
-    setUrlFormError(null);
-    createUrlMut.mutate(
-      {
-        url,
-        ...(urlAlt.trim() ? { alt: urlAlt.trim() } : {}),
-      },
-      {
-        onSuccess: () => {
-          refreshProducts(queryClient);
-          push({ kind: "success", message: "Foto ditambahkan dari URL." });
-          setShowUrlForm(false);
-          setUrlText("");
-          setUrlAlt("");
-        },
-        onError: (err) => push({ kind: "error", message: photoError(err) }),
-      },
-    );
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 pb-2">
       <div className={PANEL}>
-        <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+        <SectionTitle>Info produk</SectionTitle>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={LABEL} htmlFor="edit-name">
               Nama produk
@@ -166,6 +245,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             <Input
               id="edit-name"
               className="rounded-none"
+              disabled={saving}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -178,6 +258,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
               id="edit-price"
               className="rounded-none"
               inputMode="numeric"
+              disabled={saving}
               value={price.display}
               onChange={(event) => price.onChange(event.target.value)}
             />
@@ -189,6 +270,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             <textarea
               id="edit-description"
               className={cn(FIELD, "min-h-20")}
+              disabled={saving}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
@@ -200,6 +282,7 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             <select
               id="edit-status"
               className={SELECT_FIELD}
+              disabled={saving}
               value={status}
               onChange={(event) =>
                 setStatus(event.target.value as ProductStatus)
@@ -219,11 +302,12 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
             <select
               id="edit-category"
               className={SELECT_FIELD}
+              disabled={saving}
               value={categoryPick}
               onChange={(event) => setCategoryPick(event.target.value)}
             >
-              <option value="">Jangan diubah</option>
-              <option value={NO_CATEGORY}>Lepas dari kategori</option>
+              <option value="">Biarkan seperti sekarang</option>
+              <option value={NO_CATEGORY}>Tanpa kategori</option>
               {(categories ?? []).map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
@@ -231,145 +315,64 @@ export function ProductEditor({ detail }: { detail: ProductDetail }) {
               ))}
             </select>
           </div>
-          {formError && (
-            <p className="text-sm text-danger sm:col-span-2">{formError}</p>
-          )}
-          <div className="sm:col-span-2">
-            <Button
-              type="submit"
-              disabled={updateMut.isPending}
-              className="rounded-none bg-volt font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
-            >
-              {updateMut.isPending ? "Menyimpan…" : "Simpan info produk"}
-            </Button>
-          </div>
-        </form>
-      </div>
-
-      <div className={PANEL}>
-        <SectionTitle>Varian ({detail.variants.length})</SectionTitle>
-        {detail.variants.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Belum ada varian. Tambahkan ukuran atau warna pertama di bawah.
-          </p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {detail.variants.map((variant: Variant) => (
-              <VariantRow
-                key={variant.id}
-                productId={detail.id}
-                variant={variant}
-              />
-            ))}
-          </ul>
-        )}
-        <AddVariantForm productId={detail.id} />
-      </div>
-
-      <div className={PANEL}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SectionTitle>Foto ({detail.images.length})</SectionTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setShowUrlForm((value) => !value);
-                setUrlFormError(null);
-              }}
-              className="rounded-none text-xs font-bold tracking-widest uppercase"
-            >
-              {showUrlForm ? "Tutup URL" : "Tambah via URL"}
-            </Button>
-            <label
-              className={cn(
-                "cursor-pointer bg-volt px-4 py-2 text-xs font-bold tracking-widest text-volt-foreground uppercase transition-transform hover:-translate-y-0.5",
-                uploadMut.isPending && "pointer-events-none opacity-60",
-              )}
-            >
-              {uploadMut.isPending ? "Mengunggah…" : "Unggah foto"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                className="hidden"
-                disabled={uploadMut.isPending}
-                onChange={onFile}
-              />
-            </label>
-          </div>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          JPG, PNG, WebP, atau AVIF sampai 5 MB — atau pasang tautan gambar.
+      </div>
+
+      <DraftVariantsSection
+        variants={draftVariants}
+        onChange={setDraftVariants}
+        onDeleteExisting={(id) =>
+          setDeletedVariantIds((prev) =>
+            prev.includes(id) ? prev : [...prev, id],
+          )
+        }
+        disabled={saving}
+      />
+
+      <DraftPhotosSection
+        photos={draftPhotos}
+        onChange={setDraftPhotos}
+        onDeleteExisting={(id) =>
+          setDeletedImageIds((prev) =>
+            prev.includes(id) ? prev : [...prev, id],
+          )
+        }
+        disabled={saving}
+      />
+
+      {formError && (
+        <p className="text-sm font-medium text-danger">{formError}</p>
+      )}
+
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card/95 px-5 py-3.5 backdrop-blur-sm sm:-mx-6 sm:-mb-5 sm:px-6">
+        <p className="text-xs font-bold tracking-[0.15em] uppercase">
+          {dirty ? (
+            <span className="text-volt">Ada perubahan belum disimpan</span>
+          ) : (
+            <span className="text-muted-foreground">
+              Semua perubahan tersimpan
+            </span>
+          )}
         </p>
-
-        {showUrlForm && (
-          <form
-            onSubmit={saveUrlImage}
-            className="mt-3 border border-dashed border-border p-4"
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!dirty || saving}
+            onClick={handleDiscard}
+            className="rounded-none text-xs font-bold tracking-widest uppercase"
           >
-            <p className="text-[11px] font-bold tracking-[0.2em] text-muted-foreground uppercase">
-              Tambah foto dari URL
-            </p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-              <div>
-                <label className={LABEL} htmlFor="img-url">
-                  URL gambar
-                </label>
-                <Input
-                  id="img-url"
-                  className="rounded-none"
-                  value={urlText}
-                  onChange={(event) => setUrlText(event.target.value)}
-                  placeholder="https://cdn.example.com/foto.webp"
-                />
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="img-url-alt">
-                  Teks alternatif (opsional)
-                </label>
-                <Input
-                  id="img-url-alt"
-                  className="rounded-none"
-                  value={urlAlt}
-                  onChange={(event) => setUrlAlt(event.target.value)}
-                  placeholder="Hoodie, tampak depan"
-                />
-              </div>
-              <div className="flex items-end">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={createUrlMut.isPending}
-                  className="rounded-none bg-volt font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
-                >
-                  {createUrlMut.isPending ? "Menambahkan…" : "Tambahkan"}
-                </Button>
-              </div>
-            </div>
-            {urlFormError && (
-              <p className="mt-2 text-sm text-danger">{urlFormError}</p>
-            )}
-          </form>
-        )}
-
-        {detail.images.length === 0 ? (
-          <p className="mt-3 border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            Belum ada foto untuk produk ini.
-          </p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {sortedImages.map((photo, index) => (
-              <ProductPhotoItem
-                key={photo.id}
-                productId={detail.id}
-                photo={photo}
-                index={index}
-                total={sortedImages.length}
-                neighbor={(dir) => sortedImages[index + dir] ?? null}
-              />
-            ))}
-          </ul>
-        )}
+            Batalkan
+          </Button>
+          <Button
+            type="button"
+            disabled={!dirty || saving}
+            onClick={() => void handleSaveAll()}
+            className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
+          >
+            {saving ? "Menyimpan…" : "Simpan semua perubahan"}
+          </Button>
+        </div>
       </div>
     </div>
   );
