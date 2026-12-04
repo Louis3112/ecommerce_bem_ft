@@ -2,13 +2,11 @@ import { cn } from "../../lib/utils";
 
 export function paymentLabel(provider: string): string {
   if (provider === "manual") return "Transfer manual";
-  if (provider === "pakasir:payment_link") return "QRIS / VA / Lainnya";
   return provider;
 }
 
 export function paymentHint(provider: string): string {
   if (provider === "manual") return "Transfer ke rekening, kirim bukti";
-  if (provider === "pakasir:payment_link") return "Bayar di halaman Pakasir";
   return "";
 }
 

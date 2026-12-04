@@ -14,7 +14,6 @@ import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
 import { products } from '@/platform/database/schema/products.js';
 import { notifySafely } from '@/platform/notifications/notify-safely.js';
-import { PakasirService } from '@/platform/payments/pakasir/pakasir.service.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 import {
   MANUAL_PROVIDER,
@@ -97,7 +96,6 @@ export class OrdersService {
     private readonly zones: DeliveryZonesService,
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
-    private readonly pakasir: PakasirService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
 
@@ -140,7 +138,7 @@ export class OrdersService {
 
     const zone = await this.resolveZone(input);
     const paymentMethod = await this.resolvePaymentMethod(input.paymentMethod);
-    let gatewayFee = 0;
+    const gatewayFee = 0;
 
     const orderId = await this.db.transaction(async (tx) => {
       if (idempotencyKey !== undefined) {
@@ -266,58 +264,6 @@ export class OrdersService {
 
       if (!created) {
         throw new Error('insert into orders returned no row');
-      }
-
-      const gatewayMethod = PakasirService.splitMethod(paymentMethod);
-
-      if (gatewayMethod) {
-        if (!this.pakasir.isConfigured()) {
-          throw ApiException.serviceUnavailable(
-            'Payment gateway is not configured, choose manual transfer',
-          );
-        }
-
-        const baseTotal = subtotal - discountAmount + (zone?.fee ?? 0);
-        gatewayFee = await this.pakasir.feeFor(gatewayMethod, baseTotal);
-        const total = baseTotal + gatewayFee;
-        const orderNumber = formatOrderNumber(sequenceValue);
-
-        try {
-          const { txnId, action } = await this.pakasir.initiateIn(
-            tx,
-            created.id,
-            orderNumber,
-            gatewayMethod,
-            total,
-          );
-
-          const gatewayAction: Record<string, string> = Object.fromEntries(
-            Object.entries(action).filter(
-              (entry): entry is [string, string] =>
-                typeof entry[1] === 'string',
-            ),
-          );
-
-          await tx
-            .update(orders)
-            .set({ paymentAction: gatewayAction, updatedAt: new Date() })
-            .where(eq(orders.id, created.id));
-
-          this.logger.log(
-            `Gateway ${gatewayMethod} initiated for ${orderNumber} txn=${txnId}`,
-          );
-        } catch (error) {
-          if (error instanceof ApiException) {
-            throw error;
-          }
-
-          this.logger.warn(
-            `Gateway ${gatewayMethod} failed for ${orderNumber}: ${(error as Error).message}`,
-          );
-          throw ApiException.serviceUnavailable(
-            `Payment gateway is unreachable: ${(error as Error).message}`,
-          );
-        }
       }
 
       await tx.insert(orderItems).values(

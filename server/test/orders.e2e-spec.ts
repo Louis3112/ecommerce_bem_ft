@@ -16,7 +16,6 @@ import { MailService } from '@/platform/notifications/mail.service.js';
 import { isUniqueViolation } from '@/platform/database/postgres.errors.js';
 import { orders } from '@/platform/database/schema/orders.js';
 import { toOrderId } from '@/shared/auth/entity-id.js';
-import { setFetchForTests } from '@/platform/payments/pakasir/pakasir.client.js';
 import { OrderExpiryService } from '@/features/orders/order-expiry.service.js';
 import { OrdersService } from '@/features/orders/orders.service.js';
 import { withUniquePickupCode } from '@/features/orders/admin/orders.service.js';
@@ -734,7 +733,7 @@ describe('Orders (e2e)', () => {
       send.mockRestore();
     });
 
-    it('never confirms an order the sweep cancelled, even when the gateway says it was paid', async () => {
+    it('never confirms an order the sweep cancelled', async () => {
       const send = vi
         .spyOn(MailService.prototype, 'send')
         .mockResolvedValue(undefined);
@@ -747,42 +746,16 @@ describe('Orders (e2e)', () => {
 
       expect(await stockOf(variantId)).toBe(9);
 
-      // Gateway order, aged past the 24 hour window, paid at the provider only
-      // after the sweep had already retired it.
+      // Aged past the 24 hour window so the sweep cancels it before payment arrives.
       await testApp.db
         .update(orders)
         .set({
-          paymentMethod: 'pakasir:qris',
-          paymentReference: 'txn-late-1',
           createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
         })
         .where(eq(orders.id, order.id));
 
-      let gatewayCalls = 0;
-      setFetchForTests(async () => {
-        gatewayCalls += 1;
-        return {
-          ok: true,
-          json: async () => ({
-            txn_id: 'txn-late-1',
-            order_id: order.orderNumber,
-            amount: order.total,
-            is_sandbox: true,
-            status: 'completed',
-            completed_at: new Date().toISOString(),
-          }),
-        } as Response;
-      });
-
-      try {
-        const expiry = testApp.app.get(OrderExpiryService);
-        expect(await expiry.expireUnpaidOrders()).toBe(1);
-      } finally {
-        setFetchForTests(null);
-      }
-
-      // Cancelled orders are not offered to the gateway check at all.
-      expect(gatewayCalls).toBe(0);
+      const expiry = testApp.app.get(OrderExpiryService);
+      expect(await expiry.expireUnpaidOrders()).toBe(1);
 
       const swept = await request(server())
         .get(`/orders/${order.id}`)
@@ -909,7 +882,7 @@ describe('Orders (e2e)', () => {
       const stored = {
         passwordResetTtlMinutes: 120,
         requireEmailVerification: false,
-        paymentProviders: ['manual', 'pakasir:payment_link'],
+        paymentProviders: ['manual'],
         manualBankName: 'Bank Uji',
         manualAccountNumber: '0012345678',
         manualAccountName: 'SIMBA Uji',
@@ -952,7 +925,7 @@ describe('Orders (e2e)', () => {
         .get('/payments/providers')
         .expect(HttpStatus.OK);
       expect(providers.body.data).toEqual({
-        providers: ['manual', 'pakasir:payment_link'],
+        providers: ['manual'],
       });
 
       const order = await checkout(buyerAuth, {
@@ -1472,110 +1445,6 @@ describe('Orders (e2e)', () => {
       send.mockRestore();
     });
 
-    it('refuses gateway checkout when Pakasir is unconfigured', async () => {
-      const { admin, auth } = await prepare({
-        stock: 9,
-        quantity: 2,
-      });
-      const adminAuth = `Bearer ${admin}`;
-
-      await request(server())
-        .patch('/admin/settings')
-        .set('authorization', adminAuth)
-        .send({ paymentProviders: ['manual', 'pakasir:payment_link'] })
-        .expect(HttpStatus.OK);
-
-      const providers = await request(server())
-        .get('/payments/providers')
-        .expect(HttpStatus.OK);
-
-      expect(providers.body.data.providers).toContain('pakasir:payment_link');
-
-      // No PAKASIR_* env in the suite, so initiate cannot run: 503 with a
-      // clear message, and no order is created.
-      await checkout(auth, { paymentMethod: 'pakasir:payment_link' }).expect(
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
-
-      const listed = await request(server())
-        .get('/orders')
-        .set('authorization', auth)
-        .expect(HttpStatus.OK);
-
-      expect(listed.body.data).toHaveLength(0);
-
-      await request(server())
-        .patch('/admin/settings')
-        .set('authorization', adminAuth)
-        .send({ paymentProviders: ['manual'] })
-        .expect(HttpStatus.OK);
-    });
-
-    it('normalizes retired per-method codes to the hosted link', async () => {
-      const { admin } = await prepare({});
-      const adminAuth = `Bearer ${admin}`;
-
-      await request(server())
-        .patch('/admin/settings')
-        .set('authorization', adminAuth)
-        .send({ paymentProviders: ['manual', 'pakasir:qris'] })
-        .expect(HttpStatus.OK);
-
-      const providers = await request(server())
-        .get('/payments/providers')
-        .expect(HttpStatus.OK);
-
-      expect(providers.body.data.providers).toContain('pakasir:payment_link');
-      expect(providers.body.data.providers).not.toContain('pakasir:qris');
-
-      await request(server())
-        .patch('/admin/settings')
-        .set('authorization', adminAuth)
-        .send({ paymentProviders: ['manual'] })
-        .expect(HttpStatus.OK);
-    });
-
-    it('answers webhook unknowns with 200 and no state change', async () => {
-      const { admin } = await prepare();
-      const adminAuth = `Bearer ${admin}`;
-
-      // Reference: https://pakasir.com/p/webhook (must answer 200).
-      // Bad secret, unknown txn, wrong status: all 200, nothing happens.
-      for (const body of [
-        { txn_id: 'nope', order_id: 'x', amount: 1, status: 'completed' },
-        { txn_id: 'nope', order_id: 'x', amount: 1, status: 'pending' },
-      ]) {
-        await request(server())
-          .post('/payments/pakasir/webhook')
-          .send(body)
-          .expect(HttpStatus.OK);
-      }
-
-      await request(server())
-        .post('/payments/pakasir/webhook')
-        .set('x-secret', 'wrong')
-        .send({ txn_id: 'nope', order_id: 'x', amount: 1, status: 'completed' })
-        .expect(HttpStatus.OK);
-
-      void adminAuth;
-    });
-
-    it('previews the gateway fee and rejects unknown methods', async () => {
-      const preview = await request(server())
-        .get('/payments/pakasir/fee?method=qris&amount=298000')
-        .expect(HttpStatus.OK);
-
-      expect(preview.body.data.fee).toEqual(expect.any(Number));
-
-      await request(server())
-        .get('/payments/pakasir/fee?method=nope&amount=298000')
-        .expect(HttpStatus.BAD_REQUEST);
-
-      await request(server())
-        .get('/payments/pakasir/fee?method=qris&amount=0')
-        .expect(HttpStatus.UNPROCESSABLE_ENTITY);
-    });
-
     it('offers manual by default, freezes the method, refuses disabled ones', async () => {
       const { admin, auth, variantId } = await prepare({
         stock: 9,
@@ -2077,97 +1946,6 @@ describe('Orders (e2e)', () => {
 
       expect(listed.body.data).toHaveLength(0);
       void ordersService;
-    });
-
-    it('rescues a gateway order paid at the provider before expiry', async () => {
-      const { auth, variantId } = await prepare({ stock: 9, quantity: 2 });
-      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
-
-      await testApp.db
-        .update(orders)
-        .set({
-          paymentMethod: 'pakasir:qris',
-          paymentReference: 'txn-rescue-1',
-          createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000),
-        })
-        .where(eq(orders.id, order.id));
-
-      const calls: string[] = [];
-      setFetchForTests(async (url) => {
-        calls.push(String(url));
-        return {
-          ok: true,
-          json: async () => ({
-            txn_id: 'txn-rescue-1',
-            order_id: order.orderNumber,
-            amount: order.total,
-            is_sandbox: true,
-            status: 'completed',
-            completed_at: new Date().toISOString(),
-          }),
-        } as Response;
-      });
-
-      try {
-        const expiry = testApp.app.get(OrderExpiryService);
-        await expiry.expireUnpaidOrders();
-      } finally {
-        setFetchForTests(null);
-      }
-
-      // Reference: https://pakasir.com/p/transaction-status, Endpoint.
-      expect(calls.some((url) => url.includes('/txn-rescue-1'))).toBe(true);
-
-      const reread = await request(server())
-        .get(`/orders/${order.id}`)
-        .set('authorization', auth)
-        .expect(HttpStatus.OK);
-
-      expect(reread.body.data.status).toBe('paid');
-      expect(await stockOf(variantId)).toBe(7);
-    });
-
-    it('leaves a gateway order alone when the provider says pending', async () => {
-      const { auth } = await prepare();
-      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
-
-      await testApp.db
-        .update(orders)
-        .set({
-          paymentMethod: 'pakasir:qris',
-          paymentReference: 'txn-pending-1',
-          createdAt: new Date(Date.now() - 23 * 60 * 60 * 1000),
-        })
-        .where(eq(orders.id, order.id));
-
-      setFetchForTests(
-        async () =>
-          ({
-            ok: true,
-            json: async () => ({
-              txn_id: 'txn-pending-1',
-              order_id: order.orderNumber,
-              amount: order.total,
-              is_sandbox: true,
-              status: 'pending',
-              completed_at: null,
-            }),
-          }) as Response,
-      );
-
-      try {
-        const expiry = testApp.app.get(OrderExpiryService);
-        await expiry.expireUnpaidOrders();
-      } finally {
-        setFetchForTests(null);
-      }
-
-      const reread = await request(server())
-        .get(`/orders/${order.id}`)
-        .set('authorization', auth)
-        .expect(HttpStatus.OK);
-
-      expect(reread.body.data.status).toBe('pending_payment');
     });
 
     it('refuses order access without a token', async () => {
