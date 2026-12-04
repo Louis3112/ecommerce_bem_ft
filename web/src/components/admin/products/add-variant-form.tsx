@@ -25,6 +25,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
   const [model, setModel] = useState("");
   const price = useRupiahInput("");
   const [stockText, setStockText] = useState("");
+  const [positionText, setPositionText] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -39,6 +40,12 @@ export function AddVariantForm({ productId }: { productId: string }) {
       setFormError("Harga harus angka rupiah lebih dari 0, atau kosongkan.");
       return;
     }
+    const positionValue =
+      positionText.trim() === "" ? null : parseStock(positionText);
+    if (positionText.trim() !== "" && positionValue === null) {
+      setFormError("Urutan harus angka 0 atau lebih, atau kosongkan.");
+      return;
+    }
     setFormError(null);
     createMut.mutate(
       {
@@ -48,6 +55,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
         ...(color.trim() ? { color: color.trim() } : {}),
         ...(model.trim() ? { model: model.trim() } : {}),
         ...(priceValue !== null ? { price: priceValue } : {}),
+        ...(positionValue !== null ? { position: positionValue } : {}),
       },
       {
         onSuccess: () => {
@@ -59,6 +67,7 @@ export function AddVariantForm({ productId }: { productId: string }) {
           setModel("");
           price.reset("");
           setStockText("");
+          setPositionText("");
           setOpen(false);
         },
         onError: (err) =>
@@ -171,6 +180,19 @@ export function AddVariantForm({ productId }: { productId: string }) {
             value={stockText}
             onChange={(event) => setStockText(event.target.value)}
             placeholder="0"
+          />
+        </div>
+        <div>
+          <label className={LABEL} htmlFor="var-position">
+            Urutan
+          </label>
+          <Input
+            id="var-position"
+            className="min-w-0 rounded-none"
+            inputMode="numeric"
+            value={positionText}
+            onChange={(event) => setPositionText(event.target.value)}
+            placeholder="0 (kecil = duluan)"
           />
         </div>
       </div>

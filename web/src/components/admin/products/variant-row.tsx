@@ -28,8 +28,11 @@ export function VariantRow({
 
   const price = useRupiahInput(String(variant.price));
   const [stockText, setStockText] = useState(String(variant.stock));
+  const [positionText, setPositionText] = useState(String(variant.position));
   const dirty =
-    price.raw !== String(variant.price) || stockText !== String(variant.stock);
+    price.raw !== String(variant.price) ||
+    stockText !== String(variant.stock) ||
+    positionText !== String(variant.position);
 
   const save = () => {
     const trimmed = price.raw;
@@ -41,6 +44,7 @@ export function VariantRow({
             return Number.isInteger(n) && n >= 0 ? n : undefined;
           })();
     const stock = parseStock(stockText);
+    const position = parseStock(positionText);
     if (priceValue === undefined) {
       push({
         kind: "error",
@@ -52,10 +56,15 @@ export function VariantRow({
       push({ kind: "error", message: "Stok harus angka 0 atau lebih." });
       return;
     }
+    if (position === null) {
+      push({ kind: "error", message: "Urutan harus angka 0 atau lebih." });
+      return;
+    }
     updateMut.mutate(
       {
         price: priceValue,
         stock,
+        position,
       },
       {
         onSuccess: () => {
@@ -142,6 +151,22 @@ export function VariantRow({
             inputMode="numeric"
             value={stockText}
             onChange={(event) => setStockText(event.target.value)}
+          />
+        </div>
+        <div className="w-24">
+          <label
+            className="mb-1 block text-[10px] font-bold tracking-[0.2em] text-muted-foreground uppercase"
+            htmlFor={`urutan-${variant.id}`}
+          >
+            Urutan
+          </label>
+          <Input
+            id={`urutan-${variant.id}`}
+            aria-label={`Urutan ${variant.sku}`}
+            className="h-9 min-w-0 rounded-none"
+            inputMode="numeric"
+            value={positionText}
+            onChange={(event) => setPositionText(event.target.value)}
           />
         </div>
         <div className="ml-auto flex gap-2">

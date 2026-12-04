@@ -347,6 +347,12 @@ export class VariantDto {
 
   @ApiProperty({ example: true })
   available: boolean;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  position: number;
 }
 
 export class ProductImageDto {
