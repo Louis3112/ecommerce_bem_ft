@@ -30,7 +30,7 @@ function DropListForm() {
         onChange={(event) => setEmail(event.target.value)}
         placeholder="Alamat email"
         aria-label="Alamat email"
-        className="w-full border border-volt-foreground/60 bg-transparent px-4 py-3 text-sm text-volt-foreground outline-none placeholder:text-volt-foreground/70 focus-visible:border-volt-foreground focus-visible:ring-2 focus-visible:ring-volt-foreground/30"
+        className="w-full border border-volt-foreground/60 bg-transparent px-4 py-3 text-sm text-volt-foreground outline-none placeholder:text-placeholder focus-visible:border-volt-foreground focus-visible:ring-2 focus-visible:ring-volt-foreground/30"
       />
       <button
         type="submit"
