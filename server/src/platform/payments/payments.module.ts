@@ -8,4 +8,4 @@ import { PaymentRegistry } from './payment-registry.js';
   providers: [PaymentRegistry],
   exports: [PaymentRegistry],
 })
-export class PaymentsModule { }
+export class PaymentsModule {}

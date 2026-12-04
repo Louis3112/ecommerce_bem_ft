@@ -97,7 +97,7 @@ export class OrdersService {
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
-  ) { }
+  ) {}
 
   /**
    * Turns the caller's cart into an order. Stock is checked, not reserved: the

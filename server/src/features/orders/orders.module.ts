@@ -48,4 +48,4 @@ import { UsersModule } from '@/features/users/users.module.js';
     VouchersService,
   ],
 })
-export class OrdersModule { }
+export class OrdersModule {}
