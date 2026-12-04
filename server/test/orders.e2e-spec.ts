@@ -1001,7 +1001,9 @@ describe('Orders (e2e)', () => {
         .get(`/orders/${order.body.data.id}`)
         .set('authorization', buyerAuth)
         .expect(HttpStatus.OK);
-      expect(reread.body.data.paymentInstructions?.qrisImageUrl).toBeUndefined();
+      expect(
+        reread.body.data.paymentInstructions?.qrisImageUrl,
+      ).toBeUndefined();
     });
 
     it('publishes pickup location and hours to buyers, and clears them', async () => {

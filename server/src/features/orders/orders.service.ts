@@ -97,7 +97,7 @@ export class OrdersService {
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
-  ) { }
+  ) {}
 
   /**
    * Turns the caller's cart into an order. Stock is checked, not reserved: the
@@ -763,10 +763,10 @@ export class OrdersService {
     return {
       ...(bank
         ? {
-          bankName: bank.bankName,
-          accountNumber: bank.accountNumber,
-          accountName: bank.accountName,
-        }
+            bankName: bank.bankName,
+            accountNumber: bank.accountNumber,
+            accountName: bank.accountName,
+          }
         : {}),
       ...(qris ? { qrisImageUrl: qris.url } : {}),
       ...(instructions === undefined || instructions === ''
