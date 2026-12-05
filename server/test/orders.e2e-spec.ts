@@ -810,6 +810,7 @@ describe('Orders (e2e)', () => {
         manualBankName: 'BCA',
         manualAccountNumber: '1234567890',
         manualAccountName: 'FT UNESA Store',
+        manualQrisUrl: null,
         pickupLocation: null,
         pickupHours: null,
       });
@@ -939,6 +940,70 @@ describe('Orders (e2e)', () => {
           accountName: 'SIMBA Uji',
         },
       });
+    });
+
+    it('uploads, replaces, exposes, and removes the manual QRIS image', async () => {
+      const { admin, auth: buyerAuth } = await prepare({
+        stock: 5,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+      const pngBytes = Buffer.from(
+        '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+        'hex',
+      );
+
+      await request(server())
+        .post('/admin/settings/qris')
+        .set('authorization', buyerAuth)
+        .attach('file', pngBytes, {
+          filename: 'qris.png',
+          contentType: 'image/png',
+        })
+        .expect(HttpStatus.FORBIDDEN);
+
+      const uploaded = await request(server())
+        .post('/admin/settings/qris')
+        .set('authorization', adminAuth)
+        .attach('file', pngBytes, {
+          filename: 'qris.png',
+          contentType: 'image/png',
+        })
+        .expect(HttpStatus.CREATED);
+
+      const firstUrl: string = uploaded.body.data.manualQrisUrl;
+      expect(firstUrl).toMatch(/\/uploads\/settings\/qris-.+\.png$/);
+
+      const order = await checkout(buyerAuth, {
+        paymentMethod: 'manual',
+      }).expect(HttpStatus.CREATED);
+      expect(order.body.data.paymentInstructions).toMatchObject({
+        qrisImageUrl: firstUrl,
+      });
+
+      const replaced = await request(server())
+        .post('/admin/settings/qris')
+        .set('authorization', adminAuth)
+        .attach('file', pngBytes, {
+          filename: 'qris-v2.png',
+          contentType: 'image/png',
+        })
+        .expect(HttpStatus.CREATED);
+      expect(replaced.body.data.manualQrisUrl).not.toBe(firstUrl);
+
+      const removed = await request(server())
+        .delete('/admin/settings/qris')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+      expect(removed.body.data.manualQrisUrl).toBeNull();
+
+      const reread = await request(server())
+        .get(`/orders/${order.body.data.id}`)
+        .set('authorization', buyerAuth)
+        .expect(HttpStatus.OK);
+      expect(
+        reread.body.data.paymentInstructions?.qrisImageUrl,
+      ).toBeUndefined();
     });
 
     it('publishes pickup location and hours to buyers, and clears them', async () => {

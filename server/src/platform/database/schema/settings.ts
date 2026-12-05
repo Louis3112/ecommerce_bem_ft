@@ -54,6 +54,8 @@ export const MANUAL_ENABLED_KEY = 'manual_enabled';
 export const MANUAL_BANK_NAME_KEY = 'manual_bank_name';
 export const MANUAL_ACCOUNT_NUMBER_KEY = 'manual_account_number';
 export const MANUAL_ACCOUNT_NAME_KEY = 'manual_account_name';
+export const MANUAL_QRIS_URL_KEY = 'manual_qris_url';
+export const MANUAL_QRIS_STORAGE_KEY = 'manual_qris_storage_key';
 export const PICKUP_LOCATION_KEY = 'pickup_location';
 export const PICKUP_HOURS_KEY = 'pickup_hours';
 

@@ -87,6 +87,15 @@ export class StoreSettingsDto {
 
   @ApiProperty({
     type: String,
+    example: 'http://localhost:3000/uploads/settings/qris-123.png',
+    description:
+      'Uploaded static QRIS image URL for manual payment, null when unset',
+    nullable: true,
+  })
+  manualQrisUrl: string | null;
+
+  @ApiProperty({
+    type: String,
     example: 'Gedung A1 Fakultas Teknik UNESA, Ketintang, Surabaya',
     description: 'Where buyers collect pickup orders, null when unset',
     nullable: true,

@@ -67,7 +67,7 @@ function AdminUsers() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Cari nama atau email…"
               autoComplete="off"
-              className="w-full rounded-none border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="w-full rounded-none border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
             />
           </div>
           <div>

@@ -314,6 +314,7 @@ export function toVariantDto(
     price: row.price ?? basePrice,
     stock: row.stock,
     available: row.stock > 0,
+    position: row.position,
   };
 }
 

@@ -86,7 +86,7 @@ function KatalogPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari hoodie, kaos…"
-            className="w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-xs"
+            className="w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:max-w-xs"
           />
           <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <Button

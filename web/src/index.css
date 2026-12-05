@@ -6,6 +6,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-placeholder: var(--placeholder);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -45,6 +46,7 @@
   --radius: 0.375rem;
   --background: #1b3a2a;
   --foreground: #fff9ed;
+  --placeholder: #638474;
   --card: #224433;
   --card-foreground: #fff9ed;
   --popover: #224433;
@@ -54,7 +56,7 @@
   --secondary: #fff9ed;
   --secondary-foreground: #1b3a2a;
   --muted: #2a4a3a;
-  --muted-foreground: #b9c8a2;
+  --muted-foreground: #d0ddbb;
   --accent: #ffe57a;
   --accent-foreground: #1b3a2a;
   --destructive: #c2461f;
@@ -89,17 +91,21 @@
     scrollbar-width: thin;
     scrollbar-color: var(--volt) var(--background);
   }
+
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
+
   ::-webkit-scrollbar-track {
     background: var(--background);
   }
+
   ::-webkit-scrollbar-thumb {
     background: var(--border);
     border: 2px solid var(--background);
   }
+
   ::-webkit-scrollbar-thumb:hover {
     background: var(--volt);
   }
@@ -146,6 +152,7 @@
     transition: background-size 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     padding-bottom: 2px;
   }
+
   .link-sweep:hover {
     background-size: 100% 2px;
   }
@@ -154,6 +161,7 @@
     from {
       transform: translateX(0);
     }
+
     to {
       transform: translateX(-50%);
     }
@@ -167,6 +175,7 @@
     from {
       transform: translateX(-50%);
     }
+
     to {
       transform: translateX(0);
     }
@@ -177,24 +186,21 @@
   }
 
   .texture-dots {
-    background-image: radial-gradient(
-      circle at 1px 1px,
-      rgb(255 249 237 / 0.07) 1px,
-      transparent 0
-    );
+    background-image: radial-gradient(circle at 1px 1px,
+        rgb(255 249 237 / 0.07) 1px,
+        transparent 0);
     background-size: 22px 22px;
   }
 
   .texture-dots-dark {
-    background-image: radial-gradient(
-      circle at 1px 1px,
-      rgb(27 58 42 / 0.08) 1px,
-      transparent 0
-    );
+    background-image: radial-gradient(circle at 1px 1px,
+        rgb(27 58 42 / 0.08) 1px,
+        transparent 0);
     background-size: 22px 22px;
   }
 
   @media (prefers-reduced-motion: reduce) {
+
     .animate-marquee,
     .animate-marquee-reverse {
       animation: none;

@@ -21,7 +21,7 @@ export const NO_CATEGORY = "__none";
 export const LABEL =
   "mb-1.5 block text-[11px] font-bold tracking-[0.2em] text-muted-foreground uppercase";
 export const FIELD =
-  "w-full rounded-none border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50";
+  "w-full rounded-none border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-placeholder focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50";
 export const SELECT_FIELD = `${FIELD} scheme-dark [&>option]:bg-popover [&>option]:text-popover-foreground`;
 export const PANEL = "border border-border bg-card p-5";
 

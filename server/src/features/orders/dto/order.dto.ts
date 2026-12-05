@@ -209,14 +209,20 @@ export class OrderItemDto {
 }
 
 export class PaymentInstructionsDto {
-  @ApiProperty({ example: 'BCA' })
-  bankName: string;
+  @ApiPropertyOptional({ example: 'BCA' })
+  bankName?: string;
 
-  @ApiProperty({ example: '1234567890' })
-  accountNumber: string;
+  @ApiPropertyOptional({ example: '1234567890' })
+  accountNumber?: string;
 
-  @ApiProperty({ example: 'FT UNESA Store' })
-  accountName: string;
+  @ApiPropertyOptional({ example: 'FT UNESA Store' })
+  accountName?: string;
+
+  @ApiPropertyOptional({
+    example: 'http://localhost:3000/uploads/settings/qris-123.png',
+    description: 'Uploaded static QRIS image URL when configured by an admin',
+  })
+  qrisImageUrl?: string;
 
   @ApiPropertyOptional({
     example: 'Transfer tepat sampai digit terakhir, lalu unggah bukti.',

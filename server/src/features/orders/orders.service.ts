@@ -752,17 +752,23 @@ export class OrdersService {
     }
 
     const bank = await this.settings.manualBank();
+    const qris = await this.settings.manualQris();
 
-    if (!bank) {
+    if (!bank && !qris) {
       return null;
     }
 
     const instructions = this.config.get<string>('PAYMENT_INSTRUCTIONS');
 
     return {
-      bankName: bank.bankName,
-      accountNumber: bank.accountNumber,
-      accountName: bank.accountName,
+      ...(bank
+        ? {
+            bankName: bank.bankName,
+            accountNumber: bank.accountNumber,
+            accountName: bank.accountName,
+          }
+        : {}),
+      ...(qris ? { qrisImageUrl: qris.url } : {}),
       ...(instructions === undefined || instructions === ''
         ? {}
         : { instructions }),
