@@ -66,6 +66,7 @@ export function useAddItem() {
           productSlug: guest?.productSlug ?? "",
           size: guest?.size,
           color: guest?.color,
+          model: guest?.model,
           imageUrl: guest?.imageUrl,
         });
         return;

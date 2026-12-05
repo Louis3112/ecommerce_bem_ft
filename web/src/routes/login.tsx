@@ -9,6 +9,8 @@ import { useSession } from "../lib/session/store";
 import { useMergeGuestCart } from "../lib/cart/guestCart";
 import { applyFormError } from "../lib/forms";
 import { Field } from "../components/forms/Field";
+import { GuestSessionError } from "../lib/auth/GuestSessionError";
+import { requireGuest } from "../lib/auth/guest";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
@@ -22,9 +24,11 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 const inputClass =
-  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 
 export const Route = createFileRoute("/login")({
+  beforeLoad: requireGuest,
+  errorComponent: GuestSessionError,
   validateSearch: (search: Record<string, unknown>): { returnTo: string } => ({
     returnTo: typeof search.returnTo === "string" ? search.returnTo : "/",
   }),

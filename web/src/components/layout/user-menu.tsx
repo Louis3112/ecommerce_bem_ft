@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, LogOut, Package, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLogout, useMe } from "../../lib/api/hooks";
+import { isAdminRole } from "../../lib/auth/guard";
 import { useSession } from "../../lib/session/store";
 
 export function UserMenu() {
@@ -73,7 +74,7 @@ export function UserMenu() {
               {"email" in user ? String(user.email) : ""}
             </p>
           </div>
-          {user.role === "admin" && (
+          {isAdminRole(user.role) && (
             <Link
               to="/admin"
               onClick={() => setOpen(false)}

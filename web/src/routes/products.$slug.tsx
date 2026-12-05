@@ -12,6 +12,8 @@ import { ApiError } from "../lib/api/client";
 import { friendlyError } from "../lib/errors";
 import { formatIDR } from "../lib/format";
 import { useToasts } from "../components/ui/Toasts";
+import { VariantSelector } from "../components/products/VariantSelector";
+import { pickDefaultVariant } from "../components/products/variant-selection";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/products/$slug")({
@@ -59,7 +61,8 @@ function ProductPage() {
   const images =
     data && "images" in data && Array.isArray(data.images) ? data.images : [];
   const selected =
-    variants.find((item) => item.id === variantId) ?? variants[0];
+    variants.find((item) => item.id === variantId) ??
+    pickDefaultVariant(variants);
   const [activeImage, setActiveImage] = useState<string | null>(null);
   const heroSrc = imageUrl(
     activeImage ??
@@ -84,6 +87,8 @@ function ProductPage() {
             size: typeof selected.size === "string" ? selected.size : undefined,
             color:
               typeof selected.color === "string" ? selected.color : undefined,
+            model:
+              typeof selected.model === "string" ? selected.model : undefined,
             imageUrl:
               heroSrc && !/example\.com/.test(heroSrc) ? heroSrc : undefined,
           }
@@ -232,33 +237,12 @@ function ProductPage() {
                     {data.description}
                   </p>
                 )}
-                {variants.length > 0 && (
-                  <div className="mt-6 border-t border-border pt-6">
-                    <p className="text-xs font-bold tracking-[0.3em] text-volt uppercase">
-                      Ukuran
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {variants.map((item) => (
-                        <Button
-                          key={item.id}
-                          variant={
-                            (variantId ?? selected?.id) === item.id
-                              ? "default"
-                              : "outline"
-                          }
-                          size="sm"
-                          disabled={!item.available}
-                          onClick={() => setVariantId(item.id)}
-                          className="rounded-none font-bold tracking-wider uppercase"
-                        >
-                          {[item.size, item.color]
-                            .filter(Boolean)
-                            .join(" / ") || item.sku}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <VariantSelector
+                  variants={variants}
+                  selected={selected}
+                  basePrice={data.priceFrom}
+                  onSelect={setVariantId}
+                />
                 <Button
                   className="mt-8 w-full rounded-none px-8 font-bold tracking-[0.2em] uppercase transition-transform hover:-translate-y-0.5 md:w-auto"
                   size="lg"

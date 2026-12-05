@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, Clock, Mail, MapPin } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useShowGuestLinks } from "../../lib/auth/guest";
 import { useToasts } from "../ui/Toasts";
 
 function DropListForm() {
@@ -29,7 +30,7 @@ function DropListForm() {
         onChange={(event) => setEmail(event.target.value)}
         placeholder="Alamat email"
         aria-label="Alamat email"
-        className="w-full border border-volt-foreground/60 bg-transparent px-4 py-3 text-sm text-volt-foreground outline-none placeholder:text-volt-foreground/70 focus-visible:border-volt-foreground focus-visible:ring-2 focus-visible:ring-volt-foreground/30"
+        className="w-full border border-volt-foreground/60 bg-transparent px-4 py-3 text-sm text-volt-foreground outline-none placeholder:text-placeholder focus-visible:border-volt-foreground focus-visible:ring-2 focus-visible:ring-volt-foreground/30"
       />
       <button
         type="submit"
@@ -74,6 +75,7 @@ const FOOTER_SOCIALS = [
 ];
 
 export function Footer() {
+  const showGuestLinks = useShowGuestLinks();
   const year = new Date().getFullYear();
 
   return (
@@ -179,24 +181,28 @@ export function Footer() {
             Akun
           </p>
           <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
-            <li>
-              <Link
-                to="/login"
-                search={{ returnTo: "/" }}
-                className="link-sweep transition-colors hover:text-foreground"
-              >
-                Masuk
-              </Link>
-            </li>
-            <li>
-              <Link
-                to="/register"
-                search={{}}
-                className="link-sweep transition-colors hover:text-foreground"
-              >
-                Daftar akun
-              </Link>
-            </li>
+            {showGuestLinks && (
+              <>
+                <li>
+                  <Link
+                    to="/login"
+                    search={{ returnTo: "/" }}
+                    className="link-sweep transition-colors hover:text-foreground"
+                  >
+                    Masuk
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/register"
+                    search={{}}
+                    className="link-sweep transition-colors hover:text-foreground"
+                  >
+                    Daftar akun
+                  </Link>
+                </li>
+              </>
+            )}
             <li>
               <a
                 href="mailto:ft@unesa.ac.id"

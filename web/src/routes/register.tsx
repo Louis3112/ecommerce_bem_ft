@@ -9,6 +9,8 @@ import { useSession } from "../lib/session/store";
 import { useMergeGuestCart } from "../lib/cart/guestCart";
 import { applyFormError } from "../lib/forms";
 import { Field } from "../components/forms/Field";
+import { GuestSessionError } from "../lib/auth/GuestSessionError";
+import { requireGuest } from "../lib/auth/guest";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -21,9 +23,11 @@ const registerSchema = z.object({
 type RegisterValues = z.infer<typeof registerSchema>;
 
 const inputClass =
-  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 
 export const Route = createFileRoute("/register")({
+  beforeLoad: requireGuest,
+  errorComponent: GuestSessionError,
   component: RegisterPage,
 });
 

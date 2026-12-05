@@ -29,6 +29,7 @@ export function CartLine({
     productSlug: string;
     size?: unknown;
     color?: unknown;
+    model?: unknown;
     imageUrl?: unknown;
     quantity: number;
     unitPrice: number;
@@ -42,7 +43,11 @@ export function CartLine({
   const queryClient = useQueryClient();
   const { push } = useToasts();
   const src = imageUrl(asLabel(item.imageUrl) ?? undefined);
-  const variantLabel = [asLabel(item.size), asLabel(item.color)]
+  const variantLabel = [
+    asLabel(item.size),
+    asLabel(item.color),
+    asLabel(item.model),
+  ]
     .filter(Boolean)
     .join(" / ");
   const refreshCart = () => {

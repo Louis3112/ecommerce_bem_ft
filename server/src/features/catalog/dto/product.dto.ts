@@ -2,12 +2,14 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -46,9 +48,19 @@ export class CreateVariantDto {
   color?: string;
 
   @ApiPropertyOptional({
+    example: 'Oversized',
     description:
-      'Generated from the product slug, size and colour when omitted',
-    example: 'hoodie-l-black',
+      'Null for products whose variants differ by size and colour alone',
+  })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  model?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Generated from the product slug, size, colour and model when omitted',
+    example: 'hoodie-l-black-oversized',
   })
   @IsString()
   @MaxLength(64)
@@ -216,6 +228,16 @@ export class UpdateVariantDto {
   color?: string;
 
   @ApiPropertyOptional({
+    example: 'Oversized',
+    nullable: true,
+    description: 'Pass null to clear it',
+  })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  model?: string | null;
+
+  @ApiPropertyOptional({
     example: 159000,
     nullable: true,
     description: 'Pass null to clear it',
@@ -241,6 +263,23 @@ export class UpdateVariantDto {
   position?: number;
 }
 
+export class ReorderVariantsDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'All variant ids for this product in the desired display order (index becomes position)',
+    example: [
+      '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
+      '4c7e2b91-0d5a-4f3c-9e8b-2a6d1f0c7b35',
+    ],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsUUID('4', { each: true })
+  variantIds: string[];
+}
+
 export class UpdateImageDto {
   @ApiPropertyOptional({ example: 'https://cdn.example.com/hoodie-back.webp' })
   @IsUrl({ require_tld: false })
@@ -258,6 +297,84 @@ export class UpdateImageDto {
   @Min(0)
   @IsOptional()
   position?: number;
+}
+
+export class BulkUpdateVariantItemDto extends UpdateVariantDto {
+  @ApiProperty({ example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40' })
+  @IsUUID('4')
+  id: string;
+}
+
+export class BulkUpdateImageItemDto {
+  @ApiProperty({ example: '4c7e2b91-0d5a-4f3c-9e8b-2a6d1f0c7b35' })
+  @IsUUID('4')
+  id: string;
+
+  @ApiPropertyOptional({ example: 'Tampak depan', nullable: true })
+  @IsString()
+  @MaxLength(160)
+  @IsOptional()
+  alt?: string | null;
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+}
+
+export class BulkSaveProductDto {
+  @ApiPropertyOptional({ type: () => UpdateProductDto })
+  @ValidateNested()
+  @Type(() => UpdateProductDto)
+  @IsOptional()
+  product?: UpdateProductDto;
+
+  @ApiPropertyOptional({ type: () => [CreateVariantDto] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CreateVariantDto)
+  @IsOptional()
+  createVariants?: CreateVariantDto[];
+
+  @ApiPropertyOptional({ type: () => [BulkUpdateVariantItemDto] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => BulkUpdateVariantItemDto)
+  @IsOptional()
+  updateVariants?: BulkUpdateVariantItemDto[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID('4', { each: true })
+  @IsOptional()
+  deleteVariantIds?: string[];
+
+  @ApiPropertyOptional({ type: () => [CreateImageDto] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CreateImageDto)
+  @IsOptional()
+  createImages?: CreateImageDto[];
+
+  @ApiPropertyOptional({ type: () => [BulkUpdateImageItemDto] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => BulkUpdateImageItemDto)
+  @IsOptional()
+  updateImages?: BulkUpdateImageItemDto[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  @IsOptional()
+  deleteImageIds?: string[];
 }
 
 export class ProductQueryDto extends PaginationQueryDto {
@@ -312,6 +429,9 @@ export class VariantDto {
   @ApiPropertyOptional({ nullable: true, example: 'Black' })
   color: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
+  model: string | null;
+
   @ApiProperty({
     description:
       'Effective price, so a client never has to resolve the override',
@@ -324,6 +444,12 @@ export class VariantDto {
 
   @ApiProperty({ example: true })
   available: boolean;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  position: number;
 }
 
 export class ProductImageDto {

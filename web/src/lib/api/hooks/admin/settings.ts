@@ -130,3 +130,21 @@ export function useUpdateSettings() {
     unwrap(api.PATCH("/admin/settings", { body })),
   );
 }
+
+export function useUploadQris() {
+  return useAdminMutation((file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return unwrap<StoreSettings>(
+      api.POST("/admin/settings/qris", {
+        body: formData as never,
+      }),
+    );
+  });
+}
+
+export function useDeleteQris() {
+  return useAdminMutation(() =>
+    unwrap<StoreSettings>(api.DELETE("/admin/settings/qris")),
+  );
+}

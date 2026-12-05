@@ -84,6 +84,31 @@ export class StoreSettingsDto {
     nullable: true,
   })
   manualAccountName: string | null;
+
+  @ApiProperty({
+    type: String,
+    example: 'http://localhost:3000/uploads/settings/qris-123.png',
+    description:
+      'Uploaded static QRIS image URL for manual payment, null when unset',
+    nullable: true,
+  })
+  manualQrisUrl: string | null;
+
+  @ApiProperty({
+    type: String,
+    example: 'Gedung A1 Fakultas Teknik UNESA, Ketintang, Surabaya',
+    description: 'Where buyers collect pickup orders, null when unset',
+    nullable: true,
+  })
+  pickupLocation: string | null;
+
+  @ApiProperty({
+    type: String,
+    example: 'Senin-Jumat 08.00-16.00 WIB',
+    description: 'When the pickup counter is open, null when unset',
+    nullable: true,
+  })
+  pickupHours: string | null;
 }
 
 export class UpdateStoreSettingsDto {
@@ -183,4 +208,22 @@ export class UpdateStoreSettingsDto {
   @MaxLength(120)
   @IsOptional()
   manualAccountName?: string;
+
+  @ApiPropertyOptional({
+    example: 'Gedung A1 Fakultas Teknik UNESA, Ketintang, Surabaya',
+    description: 'Where buyers collect pickup orders; empty clears it',
+  })
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  pickupLocation?: string;
+
+  @ApiPropertyOptional({
+    example: 'Senin-Jumat 08.00-16.00 WIB',
+    description: 'When the pickup counter is open; empty clears it',
+  })
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  pickupHours?: string;
 }

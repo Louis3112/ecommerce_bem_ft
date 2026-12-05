@@ -14,7 +14,6 @@ import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
 import { products } from '@/platform/database/schema/products.js';
 import { notifySafely } from '@/platform/notifications/notify-safely.js';
-import { PakasirService } from '@/platform/payments/pakasir/pakasir.service.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 import {
   MANUAL_PROVIDER,
@@ -69,6 +68,7 @@ interface CartLine {
   variantSku: string;
   size: string | null;
   color: string | null;
+  model: string | null;
   productStatus: string;
 }
 
@@ -96,7 +96,6 @@ export class OrdersService {
     private readonly zones: DeliveryZonesService,
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
-    private readonly pakasir: PakasirService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
   ) {}
 
@@ -139,7 +138,7 @@ export class OrdersService {
 
     const zone = await this.resolveZone(input);
     const paymentMethod = await this.resolvePaymentMethod(input.paymentMethod);
-    let gatewayFee = 0;
+    const gatewayFee = 0;
 
     const orderId = await this.db.transaction(async (tx) => {
       if (idempotencyKey !== undefined) {
@@ -175,6 +174,7 @@ export class OrdersService {
           variantSku: productVariants.sku,
           size: productVariants.size,
           color: productVariants.color,
+          model: productVariants.model,
           productStatus: products.status,
           basePrice: products.basePrice,
         })
@@ -218,6 +218,7 @@ export class OrdersService {
         variantSku: line.variantSku,
         size: line.size,
         color: line.color,
+        model: line.model,
         productStatus: line.productStatus,
       }));
 
@@ -265,58 +266,6 @@ export class OrdersService {
         throw new Error('insert into orders returned no row');
       }
 
-      const gatewayMethod = PakasirService.splitMethod(paymentMethod);
-
-      if (gatewayMethod) {
-        if (!this.pakasir.isConfigured()) {
-          throw ApiException.serviceUnavailable(
-            'Payment gateway is not configured, choose manual transfer',
-          );
-        }
-
-        const baseTotal = subtotal - discountAmount + (zone?.fee ?? 0);
-        gatewayFee = await this.pakasir.feeFor(gatewayMethod, baseTotal);
-        const total = baseTotal + gatewayFee;
-        const orderNumber = formatOrderNumber(sequenceValue);
-
-        try {
-          const { txnId, action } = await this.pakasir.initiateIn(
-            tx,
-            created.id,
-            orderNumber,
-            gatewayMethod,
-            total,
-          );
-
-          const gatewayAction: Record<string, string> = Object.fromEntries(
-            Object.entries(action).filter(
-              (entry): entry is [string, string] =>
-                typeof entry[1] === 'string',
-            ),
-          );
-
-          await tx
-            .update(orders)
-            .set({ paymentAction: gatewayAction, updatedAt: new Date() })
-            .where(eq(orders.id, created.id));
-
-          this.logger.log(
-            `Gateway ${gatewayMethod} initiated for ${orderNumber} txn=${txnId}`,
-          );
-        } catch (error) {
-          if (error instanceof ApiException) {
-            throw error;
-          }
-
-          this.logger.warn(
-            `Gateway ${gatewayMethod} failed for ${orderNumber}: ${(error as Error).message}`,
-          );
-          throw ApiException.serviceUnavailable(
-            `Payment gateway is unreachable: ${(error as Error).message}`,
-          );
-        }
-      }
-
       await tx.insert(orderItems).values(
         resolved.map((line) => ({
           orderId: created.id,
@@ -326,6 +275,7 @@ export class OrdersService {
           variantSku: line.variantSku,
           size: line.size,
           color: line.color,
+          model: line.model,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
           lineTotal: line.unitPrice * line.quantity,
@@ -522,8 +472,8 @@ export class OrdersService {
   }
 
   /**
-   * Only while unpaid: cancelling a paid order is an admin action, because it has
-   * to return stock that the payment confirmation already took.
+   * Only while unpaid. Once payment is confirmed the order is the store's to
+   * fulfil, so the buyer cannot walk away from it.
    */
   async cancelOwnOrder(
     userId: string,
@@ -541,9 +491,7 @@ export class OrdersService {
     }
 
     if (order.status !== 'pending_payment') {
-      throw ApiException.conflict(
-        `An order that is ${order.status} can only be cancelled by the store`,
-      );
+      throw ApiException.conflict('A paid order cannot be cancelled');
     }
 
     const cancelled = await this.cancelUnpaid(
@@ -561,11 +509,11 @@ export class OrdersService {
   }
 
   /**
-   * The one node every cancellation funnels through: buyer, admin-unpaid and
-   * sweep. Moves the row under a status predicate so racers cannot both win,
-   * deletes the receipt file so dead orders keep no transfer photos, and
-   * mails the buyer. The admin-paid path does not enter here: returning stock
-   * is a different node, owned by `OrdersAdminService.cancel`.
+   * The one node every cancellation funnels through: buyer, admin and sweep.
+   * Moves the row under a status predicate so racers cannot both win, deletes
+   * the receipt file so dead orders keep no transfer photos, and mails the
+   * buyer. Only an unpaid order can reach it, which is why nothing restores
+   * stock here.
    */
   async cancelUnpaid(orderId: OrderId, reason: string): Promise<boolean> {
     const updated = await this.db
@@ -600,7 +548,7 @@ export class OrdersService {
     const cancelled = await this.getById(toOrderId(row.id));
     await notifySafely(
       this.logger,
-      () => this.notifications.cancelled(cancelled, false),
+      () => this.notifications.cancelled(cancelled),
       `Cancellation mail for ${orderId}`,
     );
 
@@ -804,17 +752,23 @@ export class OrdersService {
     }
 
     const bank = await this.settings.manualBank();
+    const qris = await this.settings.manualQris();
 
-    if (!bank) {
+    if (!bank && !qris) {
       return null;
     }
 
     const instructions = this.config.get<string>('PAYMENT_INSTRUCTIONS');
 
     return {
-      bankName: bank.bankName,
-      accountNumber: bank.accountNumber,
-      accountName: bank.accountName,
+      ...(bank
+        ? {
+            bankName: bank.bankName,
+            accountNumber: bank.accountNumber,
+            accountName: bank.accountName,
+          }
+        : {}),
+      ...(qris ? { qrisImageUrl: qris.url } : {}),
       ...(instructions === undefined || instructions === ''
         ? {}
         : { instructions }),
@@ -862,6 +816,7 @@ export class OrdersService {
         variantSku: item.variantSku,
         size: item.size,
         color: item.color,
+        model: item.model,
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,

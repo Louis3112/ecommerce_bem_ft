@@ -1,2 +1,9 @@
 .env
 !.env.example
+.vscode
+
+# Local-only planning docs — never commit to GitHub
+/docs/superpowers/.old/
+/docs
+# /prd.md
+/install.sh

@@ -5,7 +5,13 @@ import { type ProductSummary } from "./products";
 import { ProductPanel } from "./ProductPanel";
 import { HEADLINE, MANIFESTO } from "./manifesto";
 
-export function OneShotStatic({ products }: { products: ProductSummary[] }) {
+export function OneShotStatic({
+  products,
+  showGuestLinks,
+}: {
+  products: ProductSummary[];
+  showGuestLinks: boolean;
+}) {
   return (
     <div>
       <section className="texture-dots relative flex min-h-[calc(100svh-6.5rem)] flex-col justify-center overflow-hidden border-b border-border px-4 sm:px-6">
@@ -96,12 +102,14 @@ export function OneShotStatic({ products }: { products: ProductSummary[] }) {
             Lihat katalog
             <ArrowRight className="size-4" strokeWidth={2.5} />
           </Link>
-          <Link
-            to="/register"
-            className="px-8 py-4 text-sm font-bold tracking-widest uppercase underline underline-offset-4"
-          >
-            Daftar akun
-          </Link>
+          {showGuestLinks && (
+            <Link
+              to="/register"
+              className="px-8 py-4 text-sm font-bold tracking-widest uppercase underline underline-offset-4"
+            >
+              Daftar akun
+            </Link>
+          )}
         </div>
       </section>
     </div>

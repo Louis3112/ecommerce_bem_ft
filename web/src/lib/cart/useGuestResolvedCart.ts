@@ -66,6 +66,7 @@ export function useGuestResolvedCart() {
         productSlug: line.productSlug,
         size: (line.size ?? null) as CartItemDto["size"],
         color: (line.color ?? null) as CartItemDto["color"],
+        model: (variant?.model ?? line.model ?? null) as CartItemDto["model"],
         imageUrl: (line.imageUrl ?? null) as CartItemDto["imageUrl"],
         quantity: line.quantity,
         unitPrice,

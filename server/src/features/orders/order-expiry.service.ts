@@ -2,14 +2,10 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import type { Database } from '@/platform/database/database.tokens.js';
 import { DATABASE } from '@/platform/database/database.tokens.js';
-import { and, eq, gt, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, eq, isNull, lt } from 'drizzle-orm';
 import { orders } from '@/platform/database/schema/orders.js';
 import { OrdersService } from './orders.service.js';
-import { OrdersAdminService } from './admin/orders.service.js';
 import { SettingsService } from '@/platform/settings/settings.service.js';
-import { PakasirService } from '@/platform/payments/pakasir/pakasir.service.js';
-import { transactionStatus } from '@/platform/payments/pakasir/pakasir.client.js';
-import { MANUAL_PROVIDER } from '@/platform/payments/payment-providers.js';
 import { toOrderId } from '@/shared/auth/entity-id.js';
 
 const NUDGE_BEFORE_HOURS = 2;
@@ -27,9 +23,7 @@ export class OrderExpiryService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly ordersService: OrdersService,
-    private readonly adminOrders: OrdersAdminService,
     private readonly settings: SettingsService,
-    private readonly pakasir: PakasirService,
   ) {}
 
   /**
@@ -67,7 +61,6 @@ export class OrderExpiryService {
     }
 
     await this.nudgeUnpaid(now, nudgeCutoff, ttlHours);
-    await this.reconcileGateway(now, nudgeCutoff);
 
     const pruned = await this.ordersService.pruneOrphanedFiles();
 
@@ -130,87 +123,6 @@ export class OrderExpiryService {
 
     if (mailed > 0) {
       this.logger.log(`Nudged ${mailed} unpaid orders`);
-    }
-  }
-
-  /**
-   * Polls Pakasir for gateway orders nearing expiry and confirms the paid
-   * ones before the sweep cancels them. Webhook is the fast path; this is
-   * the safety net for lost webhooks and the only path when the server
-   * has no public address for webhooks to reach. Recent pendings (last
-   * 2 hours) are included so buyers see confirmation within one sweep
-   * cycle instead of waiting until expiry. Skipped entirely when
-   * unconfigured. One status call per order with a 4s gap: the documented
-   * per-txn limit (reference: https://pakasir.com/p/transaction-status,
-   * Rate Limit).
-   */
-  private async reconcileGateway(
-    _now: Date,
-    nudgeCutoff: Date,
-    now: Date = new Date(),
-  ): Promise<void> {
-    if (!this.pakasir.isConfigured()) {
-      return;
-    }
-
-    const cfg = this.pakasir.publicConfig();
-
-    if (!cfg) {
-      return;
-    }
-
-    const recentCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-    const due = await this.db
-      .select({ id: orders.id, reference: orders.paymentReference })
-      .from(orders)
-      .where(
-        and(
-          eq(orders.status, 'pending_payment'),
-          or(
-            lt(orders.createdAt, nudgeCutoff),
-            gt(orders.createdAt, recentCutoff),
-          ),
-          isNotNull(orders.paymentReference),
-          ne(orders.paymentMethod, MANUAL_PROVIDER),
-        ),
-      )
-      .orderBy(orders.createdAt)
-      .limit(50);
-
-    let rescued = 0;
-
-    for (const order of due) {
-      if (!order.reference) {
-        continue;
-      }
-
-      try {
-        const status = await transactionStatus(cfg, order.reference);
-
-        if (status.status === 'completed') {
-          const paid = await this.adminOrders.confirmPaymentIn(
-            this.db,
-            order.id,
-            null,
-          );
-
-          if (paid) {
-            rescued += 1;
-          }
-        }
-      } catch (error) {
-        this.logger.warn(
-          `Reconcile ${order.id} failed: ${(error as Error).message}`,
-        );
-      }
-
-      if (process.env.NODE_ENV !== 'test') {
-        await new Promise((resolve) => setTimeout(resolve, 4100));
-      }
-    }
-
-    if (rescued > 0) {
-      this.logger.log(`Reconciled ${rescued} gateway orders`);
     }
   }
 

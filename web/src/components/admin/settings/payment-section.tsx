@@ -1,29 +1,46 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../ui/button";
+import { ImageLightbox } from "../../ui/ImageLightbox";
 import { Input } from "../../ui/input";
 import { QueryState } from "../../ui/QueryState";
 import { useToasts } from "../../ui/Toasts";
-import { useAdminSettings, useUpdateSettings } from "../../../lib/api/hooks";
+import {
+  useAdminSettings,
+  useDeleteQris,
+  useUpdateSettings,
+  useUploadQris,
+} from "../../../lib/api/hooks";
+import { imageUrl } from "../../../lib/api/images";
+import { friendlyError } from "../../../lib/errors";
 import { BTN_VOLT, LABEL, TogglePair } from "./shared";
 import { settingsSaveError } from "./store-section";
+
+function qrisUploadError(err: unknown): string {
+  return friendlyError(err, {
+    400: "Pilih dulu gambar QRIS-nya.",
+    413: "Ukuran gambar QRIS maksimal 5 MB.",
+    415: "Format gambar harus JPG, PNG, WebP, atau AVIF.",
+  });
+}
 
 export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
   const { push } = useToasts();
   const { data, isLoading, isError, error, refetch } =
     useAdminSettings(isAdmin);
   const updateMut = useUpdateSettings();
+  const uploadQrisMut = useUploadQris();
+  const deleteQrisMut = useDeleteQris();
+  const qrisInputRef = useRef<HTMLInputElement>(null);
   const [checkoutEnabled, setCheckoutEnabled] = useState(true);
   const [manualEnabled, setManualEnabled] = useState(true);
-  const [linkEnabled, setLinkEnabled] = useState(false);
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
+  const [qrisOpen, setQrisOpen] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (data && !ready) {
-      const providers = data.paymentProviders ?? [];
-      setLinkEnabled(providers.includes("pakasir:payment_link"));
       setCheckoutEnabled(data.checkoutEnabled);
       setManualEnabled(data.manualEnabled);
       setBankName(data.manualBankName ?? "");
@@ -69,26 +86,6 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
     );
   };
 
-  const toggleLink = (next: boolean) => {
-    setLinkEnabled(next);
-    updateMut.mutate(
-      { paymentProviders: next ? ["pakasir:payment_link"] : [] },
-      {
-        onSuccess: () =>
-          push({
-            kind: "success",
-            message: next
-              ? "QRIS / VA / Lainnya aktif."
-              : "QRIS / VA / Lainnya disembunyikan dari checkout.",
-          }),
-        onError: (err) => {
-          setLinkEnabled(!next);
-          push({ kind: "error", message: settingsSaveError(err) });
-        },
-      },
-    );
-  };
-
   const toggleCheckout = (next: boolean) => {
     setCheckoutEnabled(next);
     updateMut.mutate(
@@ -108,6 +105,26 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
       },
     );
   };
+
+  const handleUploadQris = (file: File) => {
+    uploadQrisMut.mutate(file, {
+      onSuccess: () =>
+        push({ kind: "success", message: "Gambar QRIS tersimpan." }),
+      onError: (err) => push({ kind: "error", message: qrisUploadError(err) }),
+    });
+  };
+
+  const handleDeleteQris = () => {
+    deleteQrisMut.mutate(undefined, {
+      onSuccess: () =>
+        push({ kind: "success", message: "Gambar QRIS dihapus." }),
+      onError: (err) =>
+        push({ kind: "error", message: settingsSaveError(err) }),
+    });
+  };
+
+  const qrisPreview = imageUrl(data?.manualQrisUrl);
+  const qrisBusy = uploadQrisMut.isPending || deleteQrisMut.isPending;
 
   return (
     <QueryState
@@ -191,37 +208,89 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
             </div>
             <p className="-mt-2 text-xs text-muted-foreground">
               Rekening yang tampil di instruksi bayar pembeli. Kosongkan kalau
-              belum ada — pembeli diminta hubungi toko.
+              belum ada — pembeli diminta hubungi toko (atau gunakan QRIS di
+              bawah).
             </p>
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+              <Button
+                type="button"
+                onClick={saveRekening}
+                disabled={updateMut.isPending}
+                className={BTN_VOLT}
+              >
+                {updateMut.isPending ? "Menyimpan…" : "Simpan rekening"}
+              </Button>
+            </div>
+
+            <div className="grid gap-3 border-t border-border pt-4">
+              <p className={LABEL}>Gambar QRIS</p>
+              <input
+                ref={qrisInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/avif"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) {
+                    handleUploadQris(file);
+                  }
+                }}
+              />
+              {qrisPreview ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setQrisOpen(true)}
+                    aria-label="Perbesar gambar QRIS"
+                    className="group w-fit cursor-zoom-in overflow-hidden border border-border transition-colors hover:border-volt"
+                  >
+                    <img
+                      src={qrisPreview}
+                      alt="QRIS toko"
+                      className="max-h-56 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                  </button>
+                  <ImageLightbox
+                    open={qrisOpen}
+                    src={qrisPreview}
+                    alt="QRIS toko"
+                    caption="QRIS pembayaran toko"
+                    onClose={() => setQrisOpen(false)}
+                  />
+                </>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  onClick={() => qrisInputRef.current?.click()}
+                  disabled={qrisBusy}
+                  className={BTN_VOLT}
+                >
+                  {uploadQrisMut.isPending
+                    ? "Mengunggah…"
+                    : qrisPreview
+                      ? "Ganti QRIS"
+                      : "Unggah QRIS"}
+                </Button>
+                {qrisPreview ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleDeleteQris}
+                    disabled={qrisBusy}
+                    className="rounded-none text-xs font-bold tracking-widest uppercase"
+                  >
+                    {deleteQrisMut.isPending ? "Menghapus…" : "Hapus QRIS"}
+                  </Button>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Format PNG/JPG/WebP/AVIF, maksimal 5 MB.
+              </p>
+            </div>
           </>
-        ) : null}
-
-        <div className="sm:max-w-xs">
-          <TogglePair
-            value={linkEnabled}
-            onChange={toggleLink}
-            trueLabel="Aktif"
-            falseLabel="Mati"
-            label="QRIS / VA / Lainnya"
-            disabled={updateMut.isPending}
-          />
-        </div>
-        <p className="-mt-2 text-xs text-muted-foreground">
-          Bayar via halaman Pakasir. Pembeli kembali ke pesanan setelah bayar.
-          Minimal satu metode harus tetap aktif.
-        </p>
-
-        {manualEnabled ? (
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-            <Button
-              type="button"
-              onClick={saveRekening}
-              disabled={updateMut.isPending}
-              className={BTN_VOLT}
-            >
-              {updateMut.isPending ? "Menyimpan…" : "Simpan rekening"}
-            </Button>
-          </div>
         ) : null}
       </div>
     </QueryState>

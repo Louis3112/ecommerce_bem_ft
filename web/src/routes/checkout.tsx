@@ -37,7 +37,7 @@ export const Route = createFileRoute("/checkout")({
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const inputClass =
-  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "w-full border border-input bg-card px-4 py-2.5 text-sm text-card-foreground outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 
 function checkoutItemsMessage(err: unknown): string {
   const base = friendlyError(err, {
@@ -133,8 +133,8 @@ function CheckoutPage() {
           const action = order.paymentAction;
           const link =
             action !== null &&
-            typeof action === "object" &&
-            typeof action.paymentLink === "string"
+              typeof action === "object" &&
+              typeof action.paymentLink === "string"
               ? action.paymentLink
               : null;
           if (link !== null && /^https?:\/\//.test(link)) {

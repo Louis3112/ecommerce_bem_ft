@@ -56,6 +56,9 @@ export class CartItemDto {
   @ApiPropertyOptional({ nullable: true, example: 'Black' })
   color: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
+  model: string | null;
+
   @ApiPropertyOptional({
     nullable: true,
     example: 'https://cdn.example.com/hoodie.webp',

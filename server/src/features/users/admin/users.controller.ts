@@ -33,6 +33,26 @@ import { toUserDto } from '../dto/user.dto.js';
 import { UsersService } from '../users.service.js';
 import { TokenService } from '@/features/auth/tokens/token.service.js';
 
+/**
+ * D2: super-admin accounts are only changed by hand in the database, so every
+ * management action refuses one as its target. Self-action has its own guard.
+ */
+async function requireManageableTarget(
+  users: UsersService,
+  id: string,
+  action: string,
+): Promise<void> {
+  const target = await users.findById(id);
+
+  if (!target) {
+    throw ApiException.notFound(`No account with the id ${id}`);
+  }
+
+  if (target.role === 'super_admin') {
+    throw ApiException.forbidden(`A super_admin account cannot be ${action}`);
+  }
+}
+
 /** The public shape plus the one admin-only field. */
 function toManagedUserDto(user: UserRow): ManagedUserDto {
   const publicUser = toUserDto(user);
@@ -91,6 +111,7 @@ export class AdminUsersController {
   }
 
   @Patch(':id/role')
+  @Roles('super_admin')
   @ApiOperation({
     summary: 'Promote or demote an account',
     description:
@@ -106,6 +127,8 @@ export class AdminUsersController {
     if (params.id === actor.id) {
       throw ApiException.badRequest('You cannot change your own role');
     }
+
+    await requireManageableTarget(this.users, params.id, 'reassigned');
 
     return toManagedUserDto(await this.users.setRole(params.id, body.role));
   }
@@ -127,6 +150,8 @@ export class AdminUsersController {
       throw ApiException.badRequest('You cannot disable your own account');
     }
 
+    await requireManageableTarget(this.users, params.id, 'disabled');
+
     const disabled = await this.users.disable(params.id);
 
     await this.tokens.revokeAllForUser(disabled.id);
@@ -147,10 +172,13 @@ export class AdminUsersController {
       throw ApiException.badRequest('Your account is not disabled');
     }
 
+    await requireManageableTarget(this.users, params.id, 'enabled');
+
     return toManagedUserDto(await this.users.enable(params.id));
   }
 
   @Delete(':id')
+  @Roles('super_admin')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete an account and end all of its sessions',
@@ -166,11 +194,7 @@ export class AdminUsersController {
       throw ApiException.badRequest('You cannot delete your own account');
     }
 
-    const user = await this.users.findById(params.id);
-
-    if (!user) {
-      throw ApiException.notFound(`No account with the id ${params.id}`);
-    }
+    await requireManageableTarget(this.users, params.id, 'deleted');
 
     await this.tokens.revokeAllForUser(params.id);
     await this.users.remove(params.id);

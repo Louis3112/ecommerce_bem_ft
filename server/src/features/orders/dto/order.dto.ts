@@ -111,7 +111,11 @@ export class CancelOrderDto {
 }
 
 export class AdminCancelOrderDto {
-  @ApiProperty({ example: 'Stok habis sebelum pembayaran dikonfirmasi' })
+  @ApiProperty({
+    example: 'Stok habis sebelum pembayaran dikonfirmasi',
+    description:
+      'Why the order is cancelled. Only an order still waiting for payment can be cancelled.',
+  })
   @IsString()
   @MinLength(3)
   @MaxLength(500)
@@ -191,6 +195,9 @@ export class OrderItemDto {
   @ApiPropertyOptional({ nullable: true, example: 'Black' })
   color: string | null;
 
+  @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
+  model: string | null;
+
   @ApiProperty({ example: 149000 })
   unitPrice: number;
 
@@ -202,14 +209,20 @@ export class OrderItemDto {
 }
 
 export class PaymentInstructionsDto {
-  @ApiProperty({ example: 'BCA' })
-  bankName: string;
+  @ApiPropertyOptional({ example: 'BCA' })
+  bankName?: string;
 
-  @ApiProperty({ example: '1234567890' })
-  accountNumber: string;
+  @ApiPropertyOptional({ example: '1234567890' })
+  accountNumber?: string;
 
-  @ApiProperty({ example: 'FT UNESA Store' })
-  accountName: string;
+  @ApiPropertyOptional({ example: 'FT UNESA Store' })
+  accountName?: string;
+
+  @ApiPropertyOptional({
+    example: 'http://localhost:3000/uploads/settings/qris-123.png',
+    description: 'Uploaded static QRIS image URL when configured by an admin',
+  })
+  qrisImageUrl?: string;
 
   @ApiPropertyOptional({
     example: 'Transfer tepat sampai digit terakhir, lalu unggah bukti.',
@@ -308,6 +321,7 @@ export class OrderDto {
   cancelledReason: string | null;
 
   @ApiProperty({
+    type: String,
     example: 'manual',
     description:
       'Frozen at checkout; a later settings change cannot rewrite it',
@@ -363,10 +377,9 @@ export class OrderDto {
     type: 'object',
     nullable: true,
     additionalProperties: { type: 'string' },
-    // Reference: https://pakasir.com/p/create-transaction, Response.
     // Carries qrString/vaNumber/paymentLink/expiredAt for gateway orders.
     description:
-      'Gateway payment payload (QR string, VA number, or link) for pakasir:* orders while unpaid',
+      'Gateway payment payload (QR string, VA number, or link) for gateway orders while unpaid',
   })
   paymentAction: Record<string, string> | null;
 }

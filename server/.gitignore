@@ -45,9 +45,6 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
-# uploaded files, served by the API in development
-/uploads
-
 # temp directory
 .temp
 .tmp
