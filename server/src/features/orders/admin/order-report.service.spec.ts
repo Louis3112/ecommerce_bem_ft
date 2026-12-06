@@ -162,7 +162,8 @@ describe('OrderReportService helpers', () => {
     expect(summary.getCell('E6').value).toBe(-50_000);
     expect(summary.getCell('E7').value).toBe(100_000);
     expect(summary.getCell('E8').value).toBe(10_300_000);
-    // Audit footer
+    // Audit footer & font
+    expect(summary.getCell('A1').font?.name).toBe('Aptos Narrow');
     expect(summary.getCell('A11').text).toContain('Louis Nathan');
   });
 });

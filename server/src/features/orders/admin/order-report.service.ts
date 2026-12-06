@@ -103,6 +103,7 @@ const MEDIUM_BOX_BORDER: Partial<ExcelJS.Borders> = {
 };
 
 const IDR_NUM_FMT = '"Rp "#,##0';
+const REPORT_FONT = 'Aptos Narrow';
 
 export interface ReportDateWindow {
   startDate: string;
@@ -307,7 +308,7 @@ function styleHeaderRow(row: ExcelJS.Row, colCount: number): void {
     const cell = row.getCell(col);
     cell.fill = HEADER_FILL;
     cell.font = {
-      name: 'Calibri',
+      name: REPORT_FONT,
       size: 11,
       bold: true,
       color: { argb: 'FFFFFFFF' },
@@ -356,7 +357,7 @@ function buildSummarySheet(
   sheet.mergeCells('A1:E1');
   const titleCell = sheet.getCell('A1');
   titleCell.value = titleText;
-  titleCell.font = { name: 'Calibri', size: 13, bold: true };
+  titleCell.font = { name: REPORT_FONT, size: 13, bold: true };
   titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
   sheet.getRow(1).height = 26;
 
@@ -370,7 +371,7 @@ function buildSummarySheet(
         : 'CATATAN: Ringkasan item & omzet hanya menghitung pesanan terbayar. Lihat sheet "Detail Transaksi" untuk seluruh status.';
     noteCell.fill = WARN_FILL;
     noteCell.font = {
-      name: 'Calibri',
+      name: REPORT_FONT,
       size: 10,
       bold: true,
       color: { argb: 'FF7A5600' },
@@ -402,7 +403,7 @@ function buildSummarySheet(
     const emptyCell = sheet.getCell(`A${currentRow}`);
     emptyCell.value = 'Tidak ada data pemesanan pada periode dan filter ini.';
     emptyCell.font = {
-      name: 'Calibri',
+      name: REPORT_FONT,
       size: 11,
       italic: true,
       color: { argb: 'FF666666' },
@@ -436,7 +437,7 @@ function buildSummarySheet(
         row.lineTotal,
       ];
       excelRow.height = 20;
-      excelRow.font = { name: 'Calibri', size: 11 };
+      excelRow.font = { name: REPORT_FONT, size: 11 };
 
       excelRow.getCell(1).alignment = {
         horizontal: 'left',
@@ -473,7 +474,7 @@ function buildSummarySheet(
   const totalRow = sheet.getRow(currentRow);
   totalRow.values = ['Total Produk', '', totalQty, '', totalProductGross];
   totalRow.height = 22;
-  totalRow.font = { name: 'Calibri', size: 11, bold: true };
+  totalRow.font = { name: REPORT_FONT, size: 11, bold: true };
   totalRow.getCell(1).alignment = { horizontal: 'left', vertical: 'middle' };
   totalRow.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
   totalRow.getCell(3).numFmt = '#,##0" pcs"';
@@ -504,7 +505,7 @@ function buildSummarySheet(
     row.getCell(5).value = line.amount;
     row.getCell(5).alignment = { horizontal: 'right', vertical: 'middle' };
     row.getCell(5).numFmt = IDR_NUM_FMT;
-    row.font = { name: 'Calibri', size: 11 };
+    row.font = { name: REPORT_FONT, size: 11 };
     row.height = 20;
     for (let col = 1; col <= 5; col += 1) {
       row.getCell(col).border = THIN_BORDER;
@@ -523,7 +524,7 @@ function buildSummarySheet(
   omzetRow.getCell(5).value = input.totals.total;
   omzetRow.getCell(5).alignment = { horizontal: 'right', vertical: 'middle' };
   omzetRow.getCell(5).numFmt = IDR_NUM_FMT;
-  omzetRow.font = { name: 'Calibri', size: 12, bold: true };
+  omzetRow.font = { name: REPORT_FONT, size: 12, bold: true };
   omzetRow.height = 28;
   for (let col = 1; col <= 5; col += 1) {
     omzetRow.getCell(col).fill = TOTAL_FILL;
@@ -549,7 +550,7 @@ function buildSummarySheet(
     sheet.mergeCells(`A${currentRow}:E${currentRow}`);
     const cell = sheet.getCell(`A${currentRow}`);
     cell.value = `${label}: ${value}`;
-    cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF333333' } };
+    cell.font = { name: REPORT_FONT, size: 10, color: { argb: 'FF333333' } };
     sheet.getRow(currentRow).height = 18;
     currentRow += 1;
   }
@@ -575,7 +576,7 @@ function buildVariantSheet(
   sheet.mergeCells('A1:H1');
   const titleCell = sheet.getCell('A1');
   titleCell.value = `REKAP VARIAN & UKURAN (${formatPeriodTitle(input.window.startDate, input.window.endDate)})`;
-  titleCell.font = { name: 'Calibri', size: 12, bold: true };
+  titleCell.font = { name: REPORT_FONT, size: 12, bold: true };
   sheet.getRow(1).height = 24;
 
   const headerRow = sheet.getRow(2);
@@ -611,7 +612,7 @@ function buildVariantSheet(
       item.lineTotal,
     ];
     row.height = 20;
-    row.font = { name: 'Calibri', size: 11 };
+    row.font = { name: REPORT_FONT, size: 11 };
     row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
@@ -636,7 +637,7 @@ function buildVariantSheet(
   totalRow.getCell(8).value = totalAmount;
   totalRow.getCell(8).alignment = { horizontal: 'right', vertical: 'middle' };
   totalRow.getCell(8).numFmt = IDR_NUM_FMT;
-  totalRow.font = { name: 'Calibri', size: 11, bold: true };
+  totalRow.font = { name: REPORT_FONT, size: 11, bold: true };
   totalRow.height = 22;
   for (let col = 1; col <= 8; col += 1) {
     totalRow.getCell(col).fill = TOTAL_FILL;
@@ -667,7 +668,7 @@ function buildDetailSheet(
   sheet.mergeCells('A1:L1');
   const titleCell = sheet.getCell('A1');
   titleCell.value = `DETAIL TRANSAKSI (${formatPeriodTitle(input.window.startDate, input.window.endDate)})${input.detailTruncated ? ` — Menampilkan ${DETAIL_ROW_LIMIT} pesanan terbaru` : ''}`;
-  titleCell.font = { name: 'Calibri', size: 12, bold: true };
+  titleCell.font = { name: REPORT_FONT, size: 12, bold: true };
   sheet.getRow(1).height = 24;
 
   const headerRow = sheet.getRow(2);
@@ -709,7 +710,7 @@ function buildDetailSheet(
       order.total,
     ];
     row.height = 20;
-    row.font = { name: 'Calibri', size: 10 };
+    row.font = { name: REPORT_FONT, size: 10 };
     row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(3).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
