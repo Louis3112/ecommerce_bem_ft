@@ -49,7 +49,6 @@ import {
   sql,
 } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { DeliveryZonesService } from './delivery-zones.service.js';
 import type {
   CheckoutDto,
   OrderDto,
@@ -98,7 +97,6 @@ export class OrdersService {
     private readonly users: UsersService,
     private readonly settings: SettingsService,
     private readonly vouchers: VouchersService,
-    private readonly zones: DeliveryZonesService,
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
@@ -141,7 +139,6 @@ export class OrdersService {
       }
     }
 
-    const zone = await this.resolveZone(input);
     const paymentMethod = await this.resolvePaymentMethod(input.paymentMethod);
     const gatewayFee = 0;
 
@@ -271,20 +268,20 @@ export class OrdersService {
           userId: account.id,
           buyerEmail: account.email,
           buyerName: account.name,
-          shippingMethod: input.shippingMethod,
+          shippingMethod: 'pickup',
           paymentMethod,
-          deliveryZoneId: zone?.id ?? null,
-          deliveryZoneName: zone?.name ?? null,
-          shippingFee: zone?.fee ?? 0,
-          recipientName: input.recipientName ?? null,
-          recipientPhone: input.recipientPhone ?? null,
-          address: input.address ?? null,
+          deliveryZoneId: null,
+          deliveryZoneName: null,
+          shippingFee: 0,
+          recipientName: null,
+          recipientPhone: null,
+          address: null,
           note: input.note ?? null,
           subtotal,
           discountAmount,
           voucherCode: voucher?.code ?? null,
           gatewayFee,
-          total: subtotal - discountAmount + (zone?.fee ?? 0) + gatewayFee,
+          total: subtotal - discountAmount + gatewayFee,
         })
         .returning({ id: orders.id });
 
@@ -874,29 +871,5 @@ export class OrdersService {
     }
 
     return method;
-  }
-
-  private async resolveZone(
-    input: CheckoutDto,
-  ): Promise<{ id: string; name: string; fee: number } | undefined> {
-    if (input.shippingMethod === 'pickup') {
-      return undefined;
-    }
-
-    if (!(await this.settings.deliveryEnabled())) {
-      throw ApiException.badRequest(
-        'Delivery is turned off, choose pickup instead',
-      );
-    }
-
-    const zone = await this.zones.findActive(input.deliveryZoneId ?? '');
-
-    if (!zone) {
-      throw ApiException.badRequest(
-        'That delivery zone does not exist or is not active',
-      );
-    }
-
-    return { id: zone.id, name: zone.name, fee: zone.fee };
   }
 }

@@ -1,17 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
-import { Download } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { QueryState } from "../components/ui/QueryState";
-import { useToasts } from "../components/ui/Toasts";
-import { useAdminOrders, useExportOrders } from "../lib/api/hooks";
+import { useAdminOrders } from "../lib/api/hooks";
 import { useIsAdmin } from "../lib/auth/guard";
-import { friendlyError } from "../lib/errors";
 import { formatDateTime, formatIDR } from "../lib/format";
 import { cn } from "../lib/utils";
 import { OrderDetail } from "../components/admin/orders/order-detail";
 import { PickupVerify } from "../components/admin/orders/pickup-verify";
+import { OrderReportDialog } from "../components/admin/orders/report-dialog";
 import {
   STATUSES,
   STATUS_LABELS,
@@ -20,33 +19,16 @@ import {
   type OrderSummary,
 } from "../components/admin/orders/shared";
 
-function exportOrdersMessage(err: unknown): string {
-  if (err instanceof Error) {
-    const lowered = err.message.toLowerCase();
-    if (
-      lowered.includes("validation") ||
-      lowered.includes("month") ||
-      lowered.includes("status")
-    ) {
-      return "Filter tidak valid. Periksa status dan bulan lalu coba lagi.";
-    }
-  }
-  return friendlyError(err, {
-    422: "Filter tidak valid. Periksa status dan bulan lalu coba lagi.",
-  });
-}
-
 export const Route = createFileRoute("/admin/orders")({
   component: AdminOrders,
 });
 
 function AdminOrders() {
   const isAdmin = useIsAdmin();
-  const { push } = useToasts();
   const [status, setStatus] = useState<OrderStatus>("pending_payment");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const list = useAdminOrders(isAdmin, { status });
-  const exportOrders = useExportOrders();
 
   const orders: OrderSummary[] = Array.isArray(list.data) ? list.data : [];
   const activeLabel =
@@ -57,15 +39,6 @@ function AdminOrders() {
     setSelectedId(null);
   };
 
-  const onExport = () => {
-    exportOrders.mutate(status, {
-      onSuccess: () =>
-        push({ kind: "success", message: "Data pesanan diunduh (CSV)." }),
-      onError: (err) =>
-        push({ kind: "error", message: exportOrdersMessage(err) }),
-    });
-  };
-
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -74,8 +47,8 @@ function AdminOrders() {
             Pesanan
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Antrean konfirmasi transfer, pemrosesan pesanan, dan verifikasi
-            pengambilan.
+            Kelola konfirmasi transfer, proses pesanan, dan verifikasi
+            pengambilan di sini
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -85,13 +58,11 @@ function AdminOrders() {
           <Button
             type="button"
             size="sm"
-            variant="outline"
-            onClick={onExport}
-            disabled={exportOrders.isPending}
-            className="rounded-none"
+            onClick={() => setReportOpen(true)}
+            className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
           >
-            <Download className="size-4" strokeWidth={2.5} />
-            {exportOrders.isPending ? "Mengunduh…" : "Unduh CSV"}
+            <FileSpreadsheet className="size-4" strokeWidth={2.5} />
+            Buat Laporan
           </Button>
         </div>
       </div>
@@ -129,7 +100,7 @@ function AdminOrders() {
         error={list.error}
         isEmpty={orders.length === 0}
         onRetry={() => void list.refetch()}
-        emptyMessage="Belum ada pesanan."
+        emptyMessage="Belum ada pesanan"
         skeleton="table"
       >
         <div className="mt-6 overflow-x-auto border border-border bg-card">
@@ -148,8 +119,8 @@ function AdminOrders() {
                 <th scope="col" className="px-4 py-3">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3">
-                  Tanggal
+                <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                  Tanggal Pemesanan
                 </th>
               </tr>
             </thead>
@@ -205,6 +176,10 @@ function AdminOrders() {
       </QueryState>
 
       <PickupVerify />
+      <OrderReportDialog
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+      />
     </div>
   );
 }

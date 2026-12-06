@@ -64,7 +64,6 @@ export class StoreSettingsController {
       passwordResetTtlMinutes: values.password_reset_ttl_minutes,
       paymentProviders: await this.registry.enabled(),
       checkoutEnabled: await this.settings.checkoutEnabled(),
-      deliveryEnabled: await this.settings.deliveryEnabled(),
       requireEmailVerification: await this.settings.requireEmailVerification(),
       manualEnabled: await this.settings.manualEnabled(),
       manualBankName: bank?.bankName ?? null,

@@ -66,7 +66,7 @@ export function CartLine({
       refreshCart();
       push({
         kind: "success",
-        message: "Barang ini sudah tidak ada di keranjang.",
+        message: "Barang ini sudah tidak ada di keranjang",
       });
       return;
     }
@@ -77,7 +77,7 @@ export function CartLine({
       refreshCart();
       push({
         kind: "success",
-        message: "Barang ini sudah tidak ada di keranjang.",
+        message: "Barang ini sudah tidak ada di keranjang",
       });
       return;
     }
@@ -135,8 +135,8 @@ export function CartLine({
             {!item.available && (
               <p className="mt-1 text-xs font-bold text-danger">
                 {isPreorder
-                  ? "Periode pre-order sedang ditutup — hapus item untuk checkout"
-                  : `Stok tinggal ${item.stock} — kurangi jumlah`}
+                  ? "Periode pre-order sedang ditutup, hapus item ini dulu untuk checkout"
+                  : `Stok tinggal ${item.stock}, kurangi jumlahnya dulu ya`}
               </p>
             )}
           </div>

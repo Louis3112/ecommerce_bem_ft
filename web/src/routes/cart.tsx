@@ -46,7 +46,7 @@ function CartPage() {
         error={error}
         isEmpty={items.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Keranjang masih kosong."
+        emptyMessage="Keranjang masih kosong"
         skeleton="lines"
       >
         <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_320px]">
@@ -74,25 +74,25 @@ function CartPage() {
               </p>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Ongkir dihitung saat checkout. Stok berkurang saat pembayaran
-              dikonfirmasi.
+              Pesanan diambil langsung di counter, dan stok baru berkurang
+              setelah pembayaran dikonfirmasi
             </p>
             {data?.hasMixedSaleTypes && (
               <p className="mt-3 border border-destructive bg-destructive px-3 py-2 text-xs font-bold text-destructive-foreground">
-                Barang Ready Stock dan Pre-Order tidak bisa digabung dalam satu
-                pesanan. Pisahkan dulu sebelum checkout.
+                Barang Ready Stock dan Pre-Order belum bisa digabung dalam satu
+                pesanan, pisahkan dulu sebelum checkout ya
               </p>
             )}
             {data?.hasUnavailableItems && (
               <p className="mt-3 border border-destructive bg-destructive px-3 py-2 text-xs font-bold text-destructive-foreground">
-                Ada item tidak tersedia atau melebihi stok, sesuaikan dulu
-                sebelum checkout.
+                Ada barang yang stoknya kurang atau lagi tidak tersedia,
+                sesuaikan dulu sebelum checkout ya
               </p>
             )}
             {!isAuthed && (
               <p className="mt-3 border border-volt/50 bg-volt/10 px-3 py-2 text-xs text-muted-foreground">
-                Keranjang tersimpan di perangkat ini. Masuk untuk checkout —
-                barangmu otomatis pindah ke akun.
+                Keranjang tersimpan di perangkat ini, nanti begitu kamu masuk
+                untuk checkout barangmu otomatis pindah ke akun
               </p>
             )}
             {isAuthed ? (

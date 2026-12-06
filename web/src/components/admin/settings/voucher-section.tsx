@@ -20,8 +20,8 @@ import {
   type Voucher,
 } from "./shared";
 
-const VOUCHER_CODE_TAKEN = "Kode voucher ini sudah dipakai.";
-const VOUCHER_GONE = "Voucher ini sudah tidak ada. Muat ulang daftarnya.";
+const VOUCHER_CODE_TAKEN = "Kode voucher ini sudah dipakai";
+const VOUCHER_GONE = "Voucher ini sudah tidak ada, coba muat ulang daftarnya";
 
 function voucherCreateError(err: unknown): string {
   return friendlyError(err, { 500: VOUCHER_CODE_TAKEN });
@@ -68,8 +68,8 @@ function VoucherRow({ voucher }: { voucher: Voucher }) {
           push({
             kind: "success",
             message: voucher.isActive
-              ? `Voucher ${voucher.code} dinonaktifkan.`
-              : `Voucher ${voucher.code} diaktifkan.`,
+              ? `Voucher ${voucher.code} dinonaktifkan`
+              : `Voucher ${voucher.code} diaktifkan`,
           }),
         onError: (err) =>
           push({ kind: "error", message: voucherToggleError(err) }),
@@ -80,7 +80,7 @@ function VoucherRow({ voucher }: { voucher: Voucher }) {
   const remove = () => {
     if (
       !window.confirm(
-        `Hapus voucher "${voucher.code}"? Tindakan ini tidak bisa dibatalkan.`,
+        `Hapus voucher "${voucher.code}"? Tindakan ini tidak bisa dibatalkan`,
       )
     ) {
       return;
@@ -89,7 +89,7 @@ function VoucherRow({ voucher }: { voucher: Voucher }) {
       onSuccess: () =>
         push({
           kind: "success",
-          message: `Voucher ${voucher.code} dihapus.`,
+          message: `Voucher ${voucher.code} dihapus`,
         }),
       onError: (err) =>
         push({ kind: "error", message: voucherDeleteError(err) }),
@@ -171,38 +171,38 @@ export function VoucherSection({ isAdmin }: { isAdmin: boolean }) {
     const normalized = code.trim().toUpperCase();
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(normalized)) {
       setFormError(
-        "Kode 3–32 karakter, hanya huruf, angka, strip, dan garis bawah.",
+        "Kode 3–32 karakter, khusus huruf, angka, strip, dan garis bawah",
       );
       return;
     }
     const discount = parseIntText(discountText);
     if (discount === null || discount < 1) {
-      setFormError("Besaran potongan harus angka lebih dari 0.");
+      setFormError("Besaran potongan harus angka lebih dari 0");
       return;
     }
     if (discountType === "persen" && discount > 100) {
-      setFormError("Potongan persen maksimal 100.");
+      setFormError("Potongan persen maksimal 100");
       return;
     }
     const minSubtotal = parseIntText(minSubtotalText);
     if (minSubtotal === null) {
-      setFormError("Belanja minimal harus angka 0 atau lebih.");
+      setFormError("Belanja minimal harus angka 0 atau lebih");
       return;
     }
     const trimmedMax = maxUsesText.trim();
     const maxUses = trimmedMax === "" ? null : parseIntText(trimmedMax);
     if (trimmedMax !== "" && (maxUses === null || maxUses < 1)) {
-      setFormError("Batas pakai harus angka 1 atau lebih, atau kosongkan.");
+      setFormError("Batas pakai harus angka 1 atau lebih, atau kosongkan");
       return;
     }
     const startsAtIso = toIso(startsAt);
     if (startsAt.trim() !== "" && startsAtIso === null) {
-      setFormError("Tanggal mulai tidak valid.");
+      setFormError("Tanggal mulai tidak valid");
       return;
     }
     const endsAtIso = toIso(endsAt);
     if (endsAt.trim() !== "" && endsAtIso === null) {
-      setFormError("Tanggal berakhir tidak valid.");
+      setFormError("Tanggal berakhir tidak valid");
       return;
     }
     if (
@@ -210,7 +210,7 @@ export function VoucherSection({ isAdmin }: { isAdmin: boolean }) {
       endsAtIso !== null &&
       endsAtIso <= startsAtIso
     ) {
-      setFormError("Tanggal berakhir harus setelah tanggal mulai.");
+      setFormError("Tanggal berakhir harus setelah tanggal mulai");
       return;
     }
     setFormError(null);
@@ -235,7 +235,7 @@ export function VoucherSection({ isAdmin }: { isAdmin: boolean }) {
           setEndsAt("");
           push({
             kind: "success",
-            message: `Voucher ${normalized} tersimpan.`,
+            message: `Voucher ${normalized} tersimpan`,
           });
         },
         onError: (err) =>
@@ -373,7 +373,7 @@ export function VoucherSection({ isAdmin }: { isAdmin: boolean }) {
         error={error}
         isEmpty={vouchers.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Belum ada voucher."
+        emptyMessage="Belum ada voucher"
         skeleton="list"
       >
         <ul className="mt-4 flex flex-col gap-2">

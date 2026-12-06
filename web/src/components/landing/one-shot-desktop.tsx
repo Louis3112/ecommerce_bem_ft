@@ -161,8 +161,7 @@ export function OneShotDesktop({
             transition={{ duration: 0.7, delay: 1.0, ease: EASE }}
             className="mt-8 max-w-md text-base text-muted-foreground sm:text-lg"
           >
-            Kaos, hoodie, dan aksesoris resmi FT UNESA. Dipesan online, diambil
-            di counter atau diantar.
+            Kaos, hoodie, dan aksesoris resmi dari FT UNESA
           </motion.p>
 
           <motion.div
@@ -282,9 +281,9 @@ export function OneShotDesktop({
                 Jangan kehabisan
               </p>
               <p className="mt-4 font-display text-[clamp(2.75rem,9vw,8rem)] leading-[0.95] tracking-wide uppercase">
-                Stok terbatas.
+                Stok terbatas
                 <br />
-                Siapa cepat, dia dapat.
+                Siapa cepat, dia dapat
               </p>
               <div className="mt-12 flex flex-wrap items-center justify-center gap-4">
                 <Link

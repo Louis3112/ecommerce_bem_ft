@@ -156,15 +156,15 @@ export function validateDraftVariants(
             .join(" / ") || "varian baru";
 
     if (parseVariantPrice(variant.priceRaw) === undefined) {
-      return `Harga ${label} harus angka 0 atau lebih, atau kosongkan.`;
+      return `Harga ${label} harus angka 0 atau lebih, atau kosongkan`;
     }
     if (parseStock(variant.stockText) === null) {
-      return `Stok ${label} harus angka 0 atau lebih.`;
+      return `Stok ${label} harus angka 0 atau lebih`;
     }
 
     const key = variantComboKey(variant);
     if (combos.has(key)) {
-      return `Kombinasi ukuran, warna, dan model untuk ${label} duplikat.`;
+      return `Kombinasi ukuran, warna, dan model untuk ${label} duplikat`;
     }
     combos.add(key);
   }

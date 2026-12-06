@@ -27,31 +27,31 @@ function addToCartMessage(err: unknown): string {
     const backend = err.message ?? "";
     if (backend.includes("This product is not available")) {
       return friendlyError(err, {
-        409: "Produk ini lagi tidak tersedia. Lihat yang lain ya.",
+        409: "Produk ini lagi tidak tersedia, coba lihat yang lain ya",
       });
     }
     if (backend.includes("Pre-order for")) {
       return friendlyError(err, {
-        409: "Periode pre-order produk ini sedang ditutup atau belum dibuka.",
+        409: "Periode pre-order produk ini belum dibuka atau sudah tutup",
       });
     }
     if (backend.includes("Maximum ")) {
       return friendlyError(err, {
-        409: "Jumlah maksimal per varian adalah 99.",
+        409: "Maksimal 99 item per varian",
       });
     }
     if (backend.includes("is out of stock")) {
       return friendlyError(err, {
-        409: "Stok produk ini lagi habis. Coba lagi nanti ya.",
+        409: "Stok produk ini lagi habis, cek lagi nanti ya",
       });
     }
     if (backend.includes("Only ") && backend.includes("left of")) {
       return friendlyError(err, {
-        409: "Sisa stok tidak cukup. Kurangi jumlahnya ya.",
+        409: "Sisa stoknya tidak cukup, kurangi jumlahnya dulu ya",
       });
     }
     return friendlyError(err, {
-      409: "Stok produk ini berubah. Coba lagi ya.",
+      409: "Stok produk ini baru berubah, coba lagi ya",
     });
   }
   return friendlyError(err);
@@ -107,7 +107,7 @@ function ProductPage() {
     addItem.mutate(
       { variantId: selected.id, quantity: 1, guest },
       {
-        onSuccess: () => push({ kind: "success", message: "Masuk keranjang." }),
+        onSuccess: () => push({ kind: "success", message: "Masuk keranjang" }),
         onError: (err) =>
           push({ kind: "error", message: addToCartMessage(err) }),
       },
@@ -121,7 +121,7 @@ function ProductPage() {
       error={error}
       isEmpty={!data}
       onRetry={() => void refetch()}
-      emptyMessage="Produk tidak ditemukan."
+      emptyMessage="Produk tidak ditemukan"
       skeleton="detail"
     >
       {data && (
@@ -274,20 +274,19 @@ function ProductPage() {
                     </p>
                     {data.preorderOpen ? (
                       <p>
-                        Produk ini dipesan tanpa batas stok gudang selama
-                        periode PO berlangsung.
+                        Bisa langsung pesan tanpa batas stok selama periode PO
+                        masih dibuka
                       </p>
                     ) : typeof data.preorderStartsAt === "string" &&
                       new Date(data.preorderStartsAt) > new Date() ? (
                       <p>
-                        Pre-order dibuka pada{" "}
+                        Pre-order mulai dibuka{" "}
                         <span className="font-bold text-foreground">
                           {formatDateTime(data.preorderStartsAt)}
                         </span>
-                        .
                       </p>
                     ) : (
-                      <p>Periode pre-order untuk produk ini sudah ditutup.</p>
+                      <p>Periode pre-order untuk produk ini sudah ditutup</p>
                     )}
                     {typeof data.preorderEndsAt === "string" &&
                       data.preorderEndsAt.length > 0 && (
@@ -330,8 +329,8 @@ function ProductPage() {
                 {!selected?.available && (
                   <p className="mt-3 text-sm font-medium text-danger">
                     {data.saleType === "preorder"
-                      ? "Periode pre-order sedang ditutup."
-                      : "Varian ini sedang habis."}
+                      ? "Periode pre-order lagi ditutup"
+                      : "Varian ini lagi habis"}
                   </p>
                 )}
               </motion.div>

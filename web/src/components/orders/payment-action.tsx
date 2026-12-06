@@ -23,7 +23,7 @@ export function PaymentAction({ action }: { action: Record<string, string> }) {
       </p>
       {expired ? (
         <p className="mt-3 border border-destructive bg-destructive px-4 py-3 text-sm font-bold text-destructive-foreground">
-          Waktu bayar habis. Buat pesanan baru ya.
+          Waktu bayar sudah habis, buat pesanan baru ya
         </p>
       ) : (
         <>
@@ -53,12 +53,12 @@ export function PaymentAction({ action }: { action: Record<string, string> }) {
       )}
       {expiredAt && !expired && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Berlaku sampai {formatDateTime(expiredAt)}.
+          Berlaku sampai {formatDateTime(expiredAt)}
         </p>
       )}
       {!expired && (
         <p className="mt-2 text-xs text-muted-foreground">
-          Status pesanan otomatis berubah setelah pembayaran terkonfirmasi.
+          Status pesanan otomatis berubah begitu pembayaran terkonfirmasi
         </p>
       )}
     </div>

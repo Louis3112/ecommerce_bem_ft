@@ -14,8 +14,6 @@ export interface OrderSummaryItem {
 export function OrderSummary({
   items,
   subtotal,
-  shippingMethod,
-  shippingFee,
   total,
   isPending,
   submitDisabled,
@@ -23,8 +21,6 @@ export function OrderSummary({
 }: {
   items: OrderSummaryItem[];
   subtotal: number;
-  shippingMethod: string;
-  shippingFee: number;
   total: number;
   isPending: boolean;
   submitDisabled: boolean;
@@ -63,10 +59,8 @@ export function OrderSummary({
           <span className="font-bold">{formatIDR(subtotal)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-muted-foreground">Ongkir</span>
-          <span className="font-bold">
-            {shippingMethod === "pickup" ? "Gratis" : formatIDR(shippingFee)}
-          </span>
+          <span className="text-muted-foreground">Pengambilan</span>
+          <span className="font-bold">Counter (Gratis)</span>
         </div>
         <div className="flex items-baseline justify-between border-t border-border pt-3">
           <span>Total</span>

@@ -33,8 +33,8 @@ function ResetPasswordPage() {
       {
         onError: (error) => {
           applyFormError(form, error, undefined, {
-            400: "Tautan ini sudah tidak berlaku. Minta tautan baru ya.",
-            404: "Tautan ini sudah tidak berlaku. Minta tautan baru ya.",
+            400: "Tautan ini sudah tidak berlaku, minta tautan baru ya",
+            404: "Tautan ini sudah tidak berlaku, minta tautan baru ya",
           });
         },
       },
@@ -47,11 +47,11 @@ function ResetPasswordPage() {
         eyebrow="Akun"
         title="Tautan tidak valid"
         word="Tautan"
-        wordAccent="Kedaluwarsa."
+        wordAccent="Kedaluwarsa"
       >
         <p className="-mt-4 text-sm text-muted-foreground">
-          Tautan reset ini tidak lengkap atau sudah tidak berlaku. Minta tautan
-          baru untuk mengatur ulang passwordmu.
+          Tautan reset ini tidak lengkap atau sudah habis masa berlakunya, minta
+          tautan baru buat atur ulang passwordmu ya
         </p>
         <Link
           to="/forgot-password"
@@ -70,13 +70,13 @@ function ResetPasswordPage() {
         eyebrow="Akun"
         title="Password diganti"
         word="Berhasil"
-        wordAccent="Diganti."
+        wordAccent="Diganti"
       >
         <div className="border border-border bg-card p-6 text-center">
           <CircleCheck className="mx-auto size-8 text-volt" strokeWidth={2} />
           <p className="mt-4 text-sm text-muted-foreground">
-            Password barumu sudah aktif. Semua sesi sebelumnya sudah keluar,
-            jadi silakan masuk lagi.
+            Password barumu sudah aktif dan semua sesi lama otomatis keluar,
+            silakan masuk lagi ya
           </p>
         </div>
         <button
@@ -98,7 +98,7 @@ function ResetPasswordPage() {
       eyebrow="Akun"
       title="Password baru"
       word="Password"
-      wordAccent="Baru."
+      wordAccent="Baru"
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <Field

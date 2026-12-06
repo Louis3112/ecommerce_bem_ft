@@ -18,7 +18,7 @@ import {
   type Category,
 } from "./shared";
 
-const CATEGORY_GONE = "Kategori ini sudah tidak ada. Muat ulang daftarnya.";
+const CATEGORY_GONE = "Kategori ini sudah tidak ada, coba muat ulang daftarnya";
 
 function categoryRowError(err: unknown): string {
   return friendlyError(err, { 404: CATEGORY_GONE });
@@ -35,7 +35,7 @@ function CategoryRow({ category }: { category: Category }) {
   const remove = () => {
     if (
       !window.confirm(
-        `Hapus kategori "${category.name}"? Tindakan ini tidak bisa dibatalkan.`,
+        `Hapus kategori "${category.name}"? Tindakan ini tidak bisa dibatalkan`,
       )
     ) {
       return;
@@ -44,7 +44,7 @@ function CategoryRow({ category }: { category: Category }) {
       onSuccess: () =>
         push({
           kind: "success",
-          message: `Kategori ${category.name} dihapus.`,
+          message: `Kategori ${category.name} dihapus`,
         }),
       onError: (err) => push({ kind: "error", message: categoryRowError(err) }),
     });
@@ -62,12 +62,12 @@ function CategoryRow({ category }: { category: Category }) {
   const save = () => {
     const cleanName = name.trim();
     if (cleanName.length === 0) {
-      push({ kind: "error", message: "Nama kategori tidak boleh kosong." });
+      push({ kind: "error", message: "Nama kategori tidak boleh kosong" });
       return;
     }
     const sortOrder = parseIntText(sortText);
     if (sortOrder === null) {
-      push({ kind: "error", message: "Urutan harus angka 0 atau lebih." });
+      push({ kind: "error", message: "Urutan harus angka 0 atau lebih" });
       return;
     }
     updateMut.mutate(
@@ -77,7 +77,7 @@ function CategoryRow({ category }: { category: Category }) {
           setEditing(false);
           push({
             kind: "success",
-            message: `Kategori ${cleanName} diperbarui.`,
+            message: `Kategori ${cleanName} diperbarui`,
           });
         },
         onError: (err) =>
@@ -203,12 +203,12 @@ export function CategorySection({ isAdmin }: { isAdmin: boolean }) {
     event.preventDefault();
     const cleanName = name.trim();
     if (cleanName.length === 0) {
-      setFormError("Isi nama kategori dulu.");
+      setFormError("Isi nama kategori dulu ya");
       return;
     }
     const sortOrder = parseIntText(sortText);
     if (sortOrder === null) {
-      setFormError("Urutan harus angka 0 atau lebih.");
+      setFormError("Urutan harus angka 0 atau lebih");
       return;
     }
     setFormError(null);
@@ -220,7 +220,7 @@ export function CategorySection({ isAdmin }: { isAdmin: boolean }) {
           setSortText("0");
           push({
             kind: "success",
-            message: `Kategori ${cleanName} tersimpan.`,
+            message: `Kategori ${cleanName} tersimpan`,
           });
         },
         onError: (err) => push({ kind: "error", message: friendlyError(err) }),
@@ -275,7 +275,7 @@ export function CategorySection({ isAdmin }: { isAdmin: boolean }) {
         error={error}
         isEmpty={categories.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Belum ada kategori."
+        emptyMessage="Belum ada kategori"
         skeleton="list"
       >
         <ul className="mt-4 flex flex-col gap-2">

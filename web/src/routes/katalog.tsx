@@ -70,8 +70,8 @@ function KatalogPage() {
             </h1>
           </div>
           <p className="max-w-xs text-sm text-ink">
-            Harga sudah termasuk semua biaya. Stok berkurang saat pembayaran
-            dikonfirmasi.
+            Harga sudah termasuk semua biaya, dan stok baru berkurang setelah
+            pembayaran dikonfirmasi
           </p>
         </motion.div>
 
@@ -165,7 +165,7 @@ function KatalogPage() {
           error={error}
           isEmpty={!data || data.length === 0}
           onRetry={() => void refetch()}
-          emptyMessage="Belum ada produk di kategori ini."
+          emptyMessage="Belum ada produk di kategori ini"
           skeleton="cards"
         >
           <ol className="mt-14 flex flex-col gap-20">
