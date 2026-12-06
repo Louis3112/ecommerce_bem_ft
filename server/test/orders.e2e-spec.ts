@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpStatus, Logger } from '@nestjs/common';
+import ExcelJS from 'exceljs';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
@@ -2195,6 +2196,163 @@ describe('Orders (e2e)', () => {
         .set('authorization', auth)
         .send({ variantId: poVariantId, quantity: 1 })
         .expect(HttpStatus.CONFLICT);
+    });
+
+    it('generates a reconciled 3-sheet Excel report filtered by period, status scope, and sale type', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const buyer = await signUp({
+        email: 'report-buyer@example.com',
+        name: 'Pembeli Laporan',
+      });
+      const buyerAuth = `Bearer ${buyer.tokens.accessToken}`;
+
+      // Create a Ready Stock product with two price tiers (M = 100k, 3XL = 110k).
+      const readyProduct = (
+        await request(server())
+          .post('/admin/products')
+          .set('authorization', adminAuth)
+          .send({
+            name: 'Design Workshirt',
+            basePrice: 100000,
+            status: 'published',
+            saleType: 'ready_stock',
+            variants: [
+              { size: 'M', color: 'Hitam', stock: 20 },
+              { size: '3XL', color: 'Hitam', price: 110000, stock: 20 },
+            ],
+          })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      // Create a Pre-Order product at stock 0.
+      const poProduct = (
+        await request(server())
+          .post('/admin/products')
+          .set('authorization', adminAuth)
+          .send({
+            name: 'Jaket PO Angkatan',
+            basePrice: 150000,
+            status: 'published',
+            saleType: 'preorder',
+            variants: [{ size: 'L', color: 'Hijau', stock: 0 }],
+          })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      // Order 1: Paid Ready Stock (2x M @100k + 1x 3XL @110k = 310k).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[0].id, quantity: 2 })
+        .expect(HttpStatus.OK);
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[1].id, quantity: 1 })
+        .expect(HttpStatus.OK);
+      const readyOrder = (await checkout(buyerAuth).expect(HttpStatus.CREATED))
+        .body.data;
+      await request(server())
+        .post(`/admin/orders/${readyOrder.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 2: Paid Pre-Order (3x L @150k = 450k).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: poProduct.variants[0].id, quantity: 3 })
+        .expect(HttpStatus.OK);
+      const poOrder = (await checkout(buyerAuth).expect(HttpStatus.CREATED))
+        .body.data;
+      await request(server())
+        .post(`/admin/orders/${poOrder.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 3: Unpaid pending_payment (must be excluded from default paid_all report).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[0].id, quantity: 4 })
+        .expect(HttpStatus.OK);
+      await checkout(buyerAuth).expect(HttpStatus.CREATED);
+
+      // Compute today's WIB date (YYYY-MM-DD).
+      const wibToday = new Date(Date.now() + 7 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+
+      const binaryParser = (
+        res: request.Response,
+        cb: (err: Error | null, body: Buffer) => void,
+      ) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+        res.on('error', (err: Error) => cb(err, Buffer.alloc(0)));
+      };
+
+      const reportRes = await request(server())
+        .get(`/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}`)
+        .set('authorization', adminAuth)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(HttpStatus.OK);
+
+      expect(reportRes.headers['content-type']).toContain(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      expect(reportRes.headers['content-disposition']).toContain(
+        `laporan-pemesanan-${wibToday}_sd_${wibToday}.xlsx`,
+      );
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(reportRes.body as unknown as ArrayBuffer);
+      expect(wb.worksheets.map((ws) => ws.name)).toEqual([
+        'Ringkasan Pemesanan',
+        'Rekap Varian',
+        'Detail Transaksi',
+      ]);
+
+      const summary = wb.getWorksheet('Ringkasan Pemesanan')!;
+      // Row 3: Design Workshirt (Standar) 2 pcs @100k, Row 4: Design Workshirt (3XL) 1 pc @110k, Row 5: Jaket PO 3 pcs @150k
+      // Row 6: Total Produk = 6 pcs, 760k (unpaid 4 pcs excluded!)
+      expect(summary.getCell('C6').value).toBe(6);
+      expect(summary.getCell('D6').value).toBe('');
+      expect(summary.getCell('E6').value).toBe(760_000);
+      // Row 9: Total Omzet = 760k
+      expect(summary.getCell('E9').value).toBe(760_000);
+
+      // Pre-Order only filter
+      const poOnlyRes = await request(server())
+        .get(
+          `/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}&saleType=preorder`,
+        )
+        .set('authorization', adminAuth)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(HttpStatus.OK);
+
+      const poWb = new ExcelJS.Workbook();
+      await poWb.xlsx.load(poOnlyRes.body as unknown as ArrayBuffer);
+      const poSummary = poWb.getWorksheet('Ringkasan Pemesanan')!;
+      expect(poSummary.getCell('A3').value).toBe('Jaket PO Angkatan');
+      expect(poSummary.getCell('B3').value).toBe('Pre-Order');
+      expect(poSummary.getCell('C4').value).toBe(3);
+      expect(poSummary.getCell('E4').value).toBe(450_000);
+
+      // Invalid range (start > end) returns 400, non-admin returns 403.
+      await request(server())
+        .get('/admin/orders/report?startDate=2026-12-31&endDate=2026-12-01')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.BAD_REQUEST);
+
+      await request(server())
+        .get(`/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}`)
+        .set('authorization', buyerAuth)
+        .expect(HttpStatus.FORBIDDEN);
     });
   });
 });

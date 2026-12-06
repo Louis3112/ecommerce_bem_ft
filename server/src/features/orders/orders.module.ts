@@ -6,6 +6,7 @@ import { SettingsModule } from '@/platform/settings/settings.module.js';
 import { StorageModule } from '@/platform/storage/storage.module.js';
 import { AdminDeliveryZonesController } from './admin/delivery-zones.controller.js';
 import { AdminOrdersController } from './admin/orders.controller.js';
+import { OrderReportService } from './admin/order-report.service.js';
 import { OrdersAdminService } from './admin/orders.service.js';
 import { StoreSettingsController as AdminStoreSettingsController } from './admin/store-settings.controller.js';
 import { DeliveryZonesController } from './delivery-zones.controller.js';
@@ -43,6 +44,7 @@ import { UsersModule } from '@/features/users/users.module.js';
     DeliveryZonesService,
     OrderExpiryService,
     OrderNotificationsService,
+    OrderReportService,
     OrdersAdminService,
     OrdersService,
     VouchersService,

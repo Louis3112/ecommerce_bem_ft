@@ -14,7 +14,19 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { toOrderId } from '@/shared/auth/entity-id.js';
 import { notifySafely } from '@/platform/notifications/notify-safely.js';
-import { and, desc, eq, gte, ilike, or, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { parseReportWindow } from './order-report.service.js';
 import type {
   AdminOrderQueryDto,
   OrderDto,
@@ -147,14 +159,52 @@ export class OrdersAdminService {
 
   async exportCsv(query: OrderExportQueryDto): Promise<string> {
     const conditions = [];
+    const usePaidTimestamp =
+      query.scope === 'paid_all' || query.scope === 'completed';
 
-    if (query.status !== undefined) {
+    if (query.scope !== undefined) {
+      if (query.scope === 'paid_all') {
+        conditions.push(
+          inArray(orders.status, ['paid', 'processing', 'completed']),
+        );
+      } else if (query.scope === 'completed') {
+        conditions.push(eq(orders.status, 'completed'));
+      } else if (query.scope === 'pending_payment') {
+        conditions.push(eq(orders.status, 'pending_payment'));
+      }
+    } else if (query.status !== undefined) {
       conditions.push(eq(orders.status, query.status));
     }
 
-    if (query.month !== undefined) {
+    if (query.startDate !== undefined || query.endDate !== undefined) {
+      if (!query.startDate || !query.endDate) {
+        throw ApiException.badRequest(
+          'Both startDate and endDate must be provided together',
+        );
+      }
+      const window = parseReportWindow(query.startDate, query.endDate);
+      const col = usePaidTimestamp ? orders.paidAt : orders.createdAt;
+      conditions.push(gte(col, window.startAt));
+      conditions.push(lt(col, window.endExclusive));
+    } else if (query.month !== undefined) {
       conditions.push(
         sql`to_char(${orders.createdAt} at time zone 'Asia/Jakarta', 'YYYY-MM') = ${query.month}`,
+      );
+    }
+
+    if (query.saleType !== undefined) {
+      conditions.push(
+        exists(
+          this.db
+            .select({ present: sql`1` })
+            .from(orderItems)
+            .where(
+              and(
+                eq(orderItems.orderId, orders.id),
+                eq(orderItems.saleType, query.saleType),
+              ),
+            ),
+        ),
       );
     }
 
@@ -168,8 +218,10 @@ export class OrdersAdminService {
         buyerName: orders.buyerName,
         paymentMethod: orders.paymentMethod,
         subtotal: orders.subtotal,
+        discountAmount: orders.discountAmount,
         shippingFee: orders.shippingFee,
         total: orders.total,
+        paidAt: orders.paidAt,
         createdAt: orders.createdAt,
       })
       .from(orders)
@@ -183,7 +235,7 @@ export class OrdersAdminService {
         : String(value);
 
     const lines = [
-      'order_number,status,buyer_email,buyer_name,payment_method,subtotal,shipping_fee,total,created_at',
+      'order_number,status,buyer_email,buyer_name,payment_method,subtotal,shipping_fee,total,created_at,discount_amount,paid_at',
       ...rows.map((row) =>
         [
           row.orderNumber,
@@ -195,6 +247,8 @@ export class OrdersAdminService {
           row.shippingFee,
           row.total,
           row.createdAt.toISOString(),
+          row.discountAmount,
+          row.paidAt ? row.paidAt.toISOString() : '',
         ]
           .map(cell)
           .join(','),

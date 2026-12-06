@@ -77,6 +77,10 @@ export {
   useDeleteCategory,
   useDeleteZone,
   useDeleteUser,
+  useDownloadOrderReport,
   useExportOrders,
+  type OrderReportParams,
+  type ReportSaleType,
+  type ReportScope,
   adminKeys,
 } from "./admin";

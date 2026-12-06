@@ -126,6 +126,7 @@ export const orders = pgTable(
   (table) => [
     index('orders_user_id_idx').on(table.userId),
     index('orders_status_created_idx').on(table.status, table.createdAt),
+    index('orders_status_paid_idx').on(table.status, table.paidAt),
     index('orders_payment_reference_idx').on(table.paymentReference),
     check('orders_subtotal_non_negative', sql`${table.subtotal} >= 0`),
     check('orders_shipping_fee_non_negative', sql`${table.shippingFee} >= 0`),

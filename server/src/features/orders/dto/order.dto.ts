@@ -29,6 +29,20 @@ export const SHIPPING_METHODS: ShippingMethod[] = ['pickup', 'delivery'];
 
 export const ADVANCEABLE_STATUSES: OrderStatus[] = ['processing', 'completed'];
 
+export const PRODUCT_SALE_TYPES: ProductSaleType[] = [
+  'ready_stock',
+  'preorder',
+];
+
+export const ORDER_REPORT_SCOPES = [
+  'paid_all',
+  'completed',
+  'pending_payment',
+  'all',
+] as const;
+
+export type OrderReportScope = (typeof ORDER_REPORT_SCOPES)[number];
+
 const PHONE_PATTERN = /^[0-9+\-\s()]{6,32}$/;
 
 export class CheckoutDto {
@@ -178,6 +192,85 @@ export class OrderExportQueryDto {
   })
   @IsOptional()
   month?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-11-01',
+    description: 'Inclusive start date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate must look like YYYY-MM-DD',
+  })
+  @IsOptional()
+  startDate?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description: 'Inclusive end date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate must look like YYYY-MM-DD',
+  })
+  @IsOptional()
+  endDate?: string;
+
+  @ApiPropertyOptional({
+    enum: ORDER_REPORT_SCOPES,
+    description:
+      'Preset status scope (paid_all, completed, pending_payment, all); overrides status when provided',
+  })
+  @IsEnum(ORDER_REPORT_SCOPES)
+  @IsOptional()
+  scope?: OrderReportScope;
+
+  @ApiPropertyOptional({
+    enum: PRODUCT_SALE_TYPES,
+    description: 'Filter orders by sale type (ready_stock or preorder)',
+  })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
+}
+
+export class OrderReportQueryDto {
+  @ApiProperty({
+    example: '2026-11-01',
+    description: 'Inclusive start date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate must look like YYYY-MM-DD',
+  })
+  startDate: string;
+
+  @ApiProperty({
+    example: '2026-12-31',
+    description: 'Inclusive end date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate must look like YYYY-MM-DD',
+  })
+  endDate: string;
+
+  @ApiPropertyOptional({
+    enum: ORDER_REPORT_SCOPES,
+    default: 'paid_all',
+    description:
+      'Order status scope: paid_all (default, realized revenue), completed, pending_payment, or all',
+  })
+  @IsEnum(ORDER_REPORT_SCOPES)
+  @IsOptional()
+  scope?: OrderReportScope = 'paid_all';
+
+  @ApiPropertyOptional({
+    enum: PRODUCT_SALE_TYPES,
+    description: 'Filter by ready_stock or preorder; omit to include both',
+  })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
 }
 
 export class OrderItemDto {
