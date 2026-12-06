@@ -2099,5 +2099,102 @@ describe('Orders (e2e)', () => {
         .set('authorization', adminAuth)
         .expect(HttpStatus.CONFLICT);
     });
+
+    it('supports unlimited pre-order checkout at stock 0, enforces PO window, and rejects mixed carts', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const buyer = await signUp({ email: 'po-buyer@example.com' });
+      const auth = `Bearer ${buyer.tokens.accessToken}`;
+
+      const futureEnd = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const poCreated = await request(server())
+        .post('/admin/products')
+        .set('authorization', adminAuth)
+        .send({
+          name: 'Workshirt PO Batch 1',
+          basePrice: 125000,
+          status: 'published',
+          saleType: 'preorder',
+          preorderEndsAt: futureEnd,
+          preorderNote: 'Estimasi produksi 14 hari kerja',
+          variants: [{ size: 'L', color: 'Hitam', stock: 0 }],
+        })
+        .expect(HttpStatus.CREATED);
+
+      const poProduct = poCreated.body.data;
+      const poVariantId = poProduct.variants[0].id as string;
+      expect(poProduct).toMatchObject({
+        saleType: 'preorder',
+        preorderOpen: true,
+        inStock: true,
+        preorderNote: 'Estimasi produksi 14 hari kerja',
+      });
+      expect(poProduct.variants[0].available).toBe(true);
+
+      // Add qty 5 even though warehouse stock is 0.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: poVariantId, quantity: 5 })
+        .expect(HttpStatus.OK);
+
+      // Mixing a ready-stock item into the same cart is flagged and refused at checkout.
+      const readyCreated = await request(server())
+        .post('/admin/products')
+        .set('authorization', adminAuth)
+        .send({
+          name: 'Stiker Ready',
+          basePrice: 15000,
+          status: 'published',
+          variants: [{ size: 'One', color: 'Hijau', stock: 10 }],
+        })
+        .expect(HttpStatus.CREATED);
+      const readyVariantId = readyCreated.body.data.variants[0].id as string;
+
+      const mixedCart = await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: readyVariantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+      expect(mixedCart.body.data.hasMixedSaleTypes).toBe(true);
+
+      await checkout(auth).expect(HttpStatus.CONFLICT);
+
+      // Remove ready-stock item, then checkout & confirm payment without deducting stock.
+      await request(server())
+        .delete(`/cart/items/${readyVariantId}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.NO_CONTENT);
+
+      const poOrder = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+      expect(poOrder.items[0].saleType).toBe('preorder');
+
+      const confirmed = (
+        await request(server())
+          .post(`/admin/orders/${poOrder.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+      expect(confirmed.status).toBe('paid');
+      expect(confirmed.pickupCode).toHaveLength(6);
+      expect(await stockOf(poVariantId)).toBe(0);
+
+      // Closing the pre-order window blocks new cart additions.
+      const pastEnd = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      await request(server())
+        .patch(`/admin/products/${poProduct.id}`)
+        .set('authorization', adminAuth)
+        .send({ preorderEndsAt: pastEnd })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: poVariantId, quantity: 1 })
+        .expect(HttpStatus.CONFLICT);
+    });
   });
 });

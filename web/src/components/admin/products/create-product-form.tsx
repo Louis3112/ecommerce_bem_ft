@@ -17,13 +17,18 @@ import {
   FIELD,
   LABEL,
   PANEL,
+  SALE_TYPE_LABEL,
+  SALE_TYPE_ORDER,
   SELECT_FIELD,
   SectionTitle,
+  fromDatetimeLocal,
   parseRupiah,
   productSaveError,
   refreshProducts,
   uploadError,
+  validatePreorderWindow,
   type ProductDetail,
+  type ProductSaleType,
 } from "./shared";
 import {
   buildBulkImagePayload,
@@ -63,6 +68,10 @@ export function CreateProductForm({
   const [categoryId, setCategoryId] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<"draft" | "published">("draft");
+  const [saleType, setSaleType] = useState<ProductSaleType>("ready_stock");
+  const [preorderStartsLocal, setPreorderStartsLocal] = useState("");
+  const [preorderEndsLocal, setPreorderEndsLocal] = useState("");
+  const [preorderNote, setPreorderNote] = useState("");
   const [draftVariants, setDraftVariants] = useState<DraftVariant[]>([]);
   const [draftPhotos, setDraftPhotos] = useState<DraftPhoto[]>([]);
   const [saving, setSaving] = useState(false);
@@ -79,6 +88,10 @@ export function CreateProductForm({
     price.raw !== "" ||
     categoryId !== "" ||
     description.trim() !== "" ||
+    saleType !== "ready_stock" ||
+    preorderStartsLocal !== "" ||
+    preorderEndsLocal !== "" ||
+    preorderNote.trim() !== "" ||
     draftVariants.length > 0 ||
     draftPhotos.length > 0;
 
@@ -104,6 +117,16 @@ export function CreateProductForm({
       setFormError(variantErr);
       return;
     }
+    if (saleType === "preorder") {
+      const windowErr = validatePreorderWindow(
+        preorderStartsLocal,
+        preorderEndsLocal,
+      );
+      if (windowErr) {
+        setFormError(windowErr);
+        return;
+      }
+    }
 
     setFormError(null);
     setSaving(true);
@@ -127,10 +150,21 @@ export function CreateProductForm({
               }))
           : undefined;
 
+      const preorderStartsAt =
+        saleType === "preorder" ? fromDatetimeLocal(preorderStartsLocal) : null;
+      const preorderEndsAt =
+        saleType === "preorder" ? fromDatetimeLocal(preorderEndsLocal) : null;
+      const trimmedPreorderNote =
+        saleType === "preorder" ? preorderNote.trim() : "";
+
       let detail = await createMut.mutateAsync({
         name: name.trim(),
         basePrice,
         status,
+        saleType,
+        ...(preorderStartsAt ? { preorderStartsAt } : {}),
+        ...(preorderEndsAt ? { preorderEndsAt } : {}),
+        ...(trimmedPreorderNote ? { preorderNote: trimmedPreorderNote } : {}),
         ...(categoryId ? { categoryId } : {}),
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(createVariants ? { variants: createVariants } : {}),
@@ -268,6 +302,78 @@ export function CreateProductForm({
             </div>
           </div>
           <div className="sm:col-span-2">
+            <span className={LABEL}>Tipe penjualan</span>
+            <div className="flex gap-2">
+              {SALE_TYPE_ORDER.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setSaleType(option)}
+                  className={cn(
+                    "flex-1 border px-3 py-2 text-xs font-bold tracking-widest uppercase transition-colors",
+                    saleType === option
+                      ? "border-volt bg-volt text-volt-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {SALE_TYPE_LABEL[option]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {saleType === "preorder" && (
+            <div className="grid gap-4 border border-volt/40 bg-volt/5 p-4 sm:col-span-2 sm:grid-cols-2">
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Pelanggan dapat memesan tanpa batas stok gudang selama periode
+                pre-order terbuka. Kosongkan tanggal bila PO dibuka terus selama
+                produk berstatus aktif.
+              </p>
+              <div>
+                <label className={LABEL} htmlFor="new-po-starts">
+                  Mulai PO (opsional)
+                </label>
+                <Input
+                  id="new-po-starts"
+                  type="datetime-local"
+                  className="rounded-none scheme-dark"
+                  disabled={saving}
+                  value={preorderStartsLocal}
+                  onChange={(event) =>
+                    setPreorderStartsLocal(event.target.value)
+                  }
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="new-po-ends">
+                  Tutup PO (opsional)
+                </label>
+                <Input
+                  id="new-po-ends"
+                  type="datetime-local"
+                  className="rounded-none scheme-dark"
+                  disabled={saving}
+                  value={preorderEndsLocal}
+                  onChange={(event) => setPreorderEndsLocal(event.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={LABEL} htmlFor="new-po-note">
+                  Catatan estimasi PO (opsional)
+                </label>
+                <Input
+                  id="new-po-note"
+                  className="rounded-none"
+                  maxLength={300}
+                  disabled={saving}
+                  value={preorderNote}
+                  onChange={(event) => setPreorderNote(event.target.value)}
+                  placeholder="Contoh: Estimasi produksi 14 hari kerja setelah PO ditutup"
+                />
+              </div>
+            </div>
+          )}
+          <div className="sm:col-span-2">
             <label className={LABEL} htmlFor="new-description">
               Deskripsi
             </label>
@@ -286,6 +392,7 @@ export function CreateProductForm({
       <DraftVariantsSection
         variants={draftVariants}
         onChange={setDraftVariants}
+        saleType={saleType}
         disabled={saving}
       />
 

@@ -9,12 +9,18 @@ export type ProductDetail = components["schemas"]["ProductDetailDto"];
 export type Variant = components["schemas"]["VariantDto"];
 export type ProductPhoto = components["schemas"]["ProductImageDto"];
 export type ProductStatus = ProductDetail["status"];
+export type ProductSaleType = ProductDetail["saleType"];
 
 export const STATUS_ORDER: ProductStatus[] = ["draft", "published", "archived"];
 export const STATUS_LABEL: Record<ProductStatus, string> = {
   draft: "Konsep",
   published: "Aktif",
   archived: "Diarsipkan",
+};
+export const SALE_TYPE_ORDER: ProductSaleType[] = ["ready_stock", "preorder"];
+export const SALE_TYPE_LABEL: Record<ProductSaleType, string> = {
+  ready_stock: "Ready Stock",
+  preorder: "Pre-Order",
 };
 export const NO_CATEGORY = "__none";
 
@@ -43,6 +49,37 @@ export function parseStock(raw: string): number | null {
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
+export function toDatetimeLocal(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function fromDatetimeLocal(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function validatePreorderWindow(
+  startsLocal: string,
+  endsLocal: string,
+): string | null {
+  if (!startsLocal.trim() || !endsLocal.trim()) return null;
+  const starts = new Date(startsLocal);
+  const ends = new Date(endsLocal);
+  if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) {
+    return "Format tanggal pre-order tidak valid.";
+  }
+  if (ends <= starts) {
+    return "Waktu tutup PO harus setelah waktu mulai PO.";
+  }
+  return null;
+}
+
 export function refreshProducts(
   queryClient: ReturnType<typeof useQueryClient>,
 ) {
@@ -51,14 +88,17 @@ export function refreshProducts(
 }
 
 export function productSaveError(error: unknown): string {
-  if (
-    error instanceof ApiError &&
-    error.status === 400 &&
-    error.message.includes("No category")
-  ) {
-    return friendlyError(error, {
-      400: "Kategorinya sudah dihapus. Pilih kategori lain.",
-    });
+  if (error instanceof ApiError && error.status === 400) {
+    if (error.message.includes("No category")) {
+      return friendlyError(error, {
+        400: "Kategorinya sudah dihapus. Pilih kategori lain.",
+      });
+    }
+    if (error.message.includes("Pre-order end time must be after start time")) {
+      return friendlyError(error, {
+        400: "Waktu tutup PO harus setelah waktu mulai PO.",
+      });
+    }
   }
   return friendlyError(error, {
     400: "Periksa lagi isian produknya. Ada yang belum sesuai.",

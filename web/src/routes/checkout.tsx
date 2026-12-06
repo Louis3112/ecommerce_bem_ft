@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
@@ -133,8 +133,8 @@ function CheckoutPage() {
           const action = order.paymentAction;
           const link =
             action !== null &&
-              typeof action === "object" &&
-              typeof action.paymentLink === "string"
+            typeof action === "object" &&
+            typeof action.paymentLink === "string"
               ? action.paymentLink
               : null;
           if (link !== null && /^https?:\/\//.test(link)) {
@@ -163,6 +163,17 @@ function CheckoutPage() {
               form.setError("root", {
                 message: friendlyError(err, {
                   409: "Keranjangmu kosong. Yuk pilih barang lagi ya.",
+                }),
+              });
+              return;
+            }
+            if (
+              err.status === 409 &&
+              backend.includes("cannot be combined in one order")
+            ) {
+              form.setError("root", {
+                message: friendlyError(err, {
+                  409: "Barang Ready Stock dan Pre-Order tidak bisa digabung dalam satu pesanan. Pisahkan di keranjang ya.",
                 }),
               });
               return;
@@ -271,6 +282,23 @@ function CheckoutPage() {
         onRetry={() => void refetch()}
         emptyMessage="Keranjang kosong — tidak bisa checkout."
       >
+        {cart?.hasMixedSaleTypes && (
+          <div className="mt-10 border border-destructive bg-destructive p-5 text-destructive-foreground">
+            <p className="text-sm font-bold">
+              Ready Stock dan Pre-Order harus dipisah
+            </p>
+            <p className="mt-1 text-sm">
+              Keranjangmu masih mencampur barang Ready Stock dan Pre-Order.{" "}
+              <Link
+                to="/cart"
+                className="font-bold underline underline-offset-4"
+              >
+                Kembali ke keranjang
+              </Link>{" "}
+              untuk memisahkannya dulu.
+            </p>
+          </div>
+        )}
         {checkoutPaused && (
           <div className="mt-10 border border-volt/50 bg-volt/10 p-5">
             <p className="text-sm font-bold text-foreground">
@@ -440,6 +468,8 @@ function CheckoutPage() {
             submitDisabled={
               checkout.isPending ||
               checkoutPaused ||
+              cart?.hasMixedSaleTypes === true ||
+              cart?.hasUnavailableItems === true ||
               (emailUnverified === true && verificationOn)
             }
             ease={EASE}

@@ -203,6 +203,11 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                   <span className="text-muted-foreground">
                     {item.productName}
                     {variantLabel(item)} × {item.quantity}
+                    {item.saleType === "preorder" && (
+                      <span className="ml-1.5 inline-block bg-volt px-1.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                        Pre-Order
+                      </span>
+                    )}
                   </span>
                   <span className="font-bold whitespace-nowrap">
                     {formatIDR(item.lineTotal)}

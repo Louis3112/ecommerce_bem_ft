@@ -77,9 +77,16 @@ function CartPage() {
               Ongkir dihitung saat checkout. Stok berkurang saat pembayaran
               dikonfirmasi.
             </p>
+            {data?.hasMixedSaleTypes && (
+              <p className="mt-3 border border-destructive bg-destructive px-3 py-2 text-xs font-bold text-destructive-foreground">
+                Barang Ready Stock dan Pre-Order tidak bisa digabung dalam satu
+                pesanan. Pisahkan dulu sebelum checkout.
+              </p>
+            )}
             {data?.hasUnavailableItems && (
               <p className="mt-3 border border-destructive bg-destructive px-3 py-2 text-xs font-bold text-destructive-foreground">
-                Ada item melebihi stok, sesuaikan dulu sebelum checkout.
+                Ada item tidak tersedia atau melebihi stok, sesuaikan dulu
+                sebelum checkout.
               </p>
             )}
             {!isAuthed && (
@@ -93,7 +100,10 @@ function CartPage() {
                 <Button
                   className="mt-6 w-full"
                   size="lg"
-                  disabled={data?.hasUnavailableItems === true}
+                  disabled={
+                    data?.hasUnavailableItems === true ||
+                    data?.hasMixedSaleTypes === true
+                  }
                 >
                   Lanjut checkout
                   <ArrowRight className="size-4" strokeWidth={2.5} />
@@ -104,7 +114,10 @@ function CartPage() {
                 <Button
                   className="mt-6 w-full"
                   size="lg"
-                  disabled={data?.hasUnavailableItems === true}
+                  disabled={
+                    data?.hasUnavailableItems === true ||
+                    data?.hasMixedSaleTypes === true
+                  }
                 >
                   Masuk untuk checkout
                   <ArrowRight className="size-4" strokeWidth={2.5} />

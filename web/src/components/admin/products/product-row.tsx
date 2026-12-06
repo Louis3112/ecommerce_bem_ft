@@ -44,7 +44,20 @@ export function ProductRow({
           <span className="text-sm font-bold whitespace-nowrap">
             {formatIDR(product.priceFrom)}
           </span>
-          {product.inStock ? (
+          {product.saleType === "preorder" ? (
+            product.preorderOpen ? (
+              <Badge className="rounded-none bg-volt text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                Pre-Order
+              </Badge>
+            ) : (
+              <Badge
+                variant="destructive"
+                className="rounded-none text-[10px] font-bold tracking-[0.15em] uppercase"
+              >
+                PO Ditutup
+              </Badge>
+            )
+          ) : product.inStock ? (
             <Badge className="rounded-none text-[10px] font-bold tracking-[0.15em] uppercase">
               Stok ada
             </Badge>
