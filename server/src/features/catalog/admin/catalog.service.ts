@@ -13,7 +13,7 @@ import { optimizeImage } from '@/platform/storage/optimize-image.js';
 import { ApiException } from '@/shared/http/exception.js';
 import { ensureUniqueSlug, slugify } from '@/shared/text/slug.js';
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, max } from 'drizzle-orm';
+import { and, asc, count, desc, eq, max, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { CatalogService } from '../catalog.service.js';
 import type {
@@ -106,6 +106,8 @@ export class CatalogAdminService {
 
     try {
       const id = await this.db.transaction(async (tx) => {
+        const position = input.position ?? (await this.nextProductPosition(tx));
+
         const [created] = await tx
           .insert(products)
           .values({
@@ -113,6 +115,7 @@ export class CatalogAdminService {
             name: input.name,
             description: input.description ?? null,
             basePrice: input.basePrice,
+            position,
             categoryId: input.categoryId ?? null,
             status: input.status ?? 'draft',
             saleType: input.saleType ?? 'ready_stock',
@@ -202,6 +205,7 @@ export class CatalogAdminService {
           ...(input.basePrice === undefined
             ? {}
             : { basePrice: input.basePrice }),
+          ...(input.position === undefined ? {} : { position: input.position }),
           ...(input.categoryId === undefined
             ? {}
             : { categoryId: input.categoryId }),
@@ -281,6 +285,9 @@ export class CatalogAdminService {
               ...(patch.basePrice === undefined
                 ? {}
                 : { basePrice: patch.basePrice }),
+              ...(patch.position === undefined
+                ? {}
+                : { position: patch.position }),
               ...(patch.categoryId === undefined
                 ? {}
                 : { categoryId: patch.categoryId }),
@@ -453,6 +460,65 @@ export class CatalogAdminService {
     if (archived.length === 0) {
       throw ApiException.notFound(`No product with the id ${id}`);
     }
+  }
+
+  /**
+   * Rewrites product positions sequentially in a single parameterized UPDATE
+   * inside one transaction. Normalizing every row handles legacy rows that all
+   * start at position 0 so a single up/down click takes effect immediately.
+   */
+  async reorderProducts(productIds: string[]): Promise<void> {
+    const unique = new Set(productIds);
+    if (unique.size !== productIds.length) {
+      throw ApiException.badRequest('productIds must not contain duplicates');
+    }
+
+    await this.db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ id: products.id })
+        .from(products)
+        .orderBy(asc(products.position), desc(products.createdAt));
+
+      const existingIds = new Set(existing.map((row) => row.id));
+      const unknown = productIds.find((id) => !existingIds.has(id));
+      if (unknown !== undefined) {
+        throw ApiException.badRequest(`No product with the id ${unknown}`);
+      }
+
+      const orderedIds = [
+        ...productIds,
+        ...existing.map((row) => row.id).filter((id) => !unique.has(id)),
+      ];
+
+      if (orderedIds.length === 0) {
+        return;
+      }
+
+      const now = new Date();
+      const values = sql.join(
+        orderedIds.map((id, index) => sql`(${id}::uuid, ${index}::int)`),
+        sql`, `,
+      );
+
+      await tx.execute(sql`
+        update products as p
+        set position = v.pos, updated_at = ${now}
+        from (values ${values}) as v(id, pos)
+        where p.id = v.id
+      `);
+    });
+  }
+
+  private async nextProductPosition(
+    db: Pick<Database, 'select'> = this.db,
+  ): Promise<number> {
+    const [row] = await db
+      .select({ highest: max(products.position) })
+      .from(products);
+
+    return row?.highest === null || row?.highest === undefined
+      ? 0
+      : row.highest + 1;
   }
 
   async createVariant(

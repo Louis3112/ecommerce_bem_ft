@@ -63,6 +63,7 @@ interface ProductListRow {
   preorderEndsAt: Date | null;
   preorderNote: string | null;
   basePrice: number;
+  position: number;
   createdAt: Date;
   updatedAt: Date;
   categoryName: string | null;
@@ -80,6 +81,7 @@ const PRODUCT_COLUMNS = {
   preorderEndsAt: products.preorderEndsAt,
   preorderNote: products.preorderNote,
   basePrice: products.basePrice,
+  position: products.position,
   createdAt: products.createdAt,
   updatedAt: products.updatedAt,
   categoryName: categories.name,
@@ -125,7 +127,7 @@ export class CatalogService {
       .from(products)
       .leftJoin(categories, eq(products.categoryId, categories.id))
       .where(where)
-      .orderBy(this.orderFor(query.sort))
+      .orderBy(...this.orderFor(query.sort))
       .limit(query.perPage)
       .offset(query.offset);
 
@@ -251,16 +253,18 @@ export class CatalogService {
     return conditions;
   }
 
-  private orderFor(sort: ProductSort | undefined) {
+  private orderFor(sort: ProductSort | undefined): SQL[] {
     switch (sort) {
       case 'name':
-        return asc(products.name);
+        return [asc(products.name)];
       case 'price_asc':
-        return asc(products.basePrice);
+        return [asc(products.basePrice)];
       case 'price_desc':
-        return desc(products.basePrice);
+        return [desc(products.basePrice)];
+      case 'newest':
+        return [desc(products.createdAt)];
       default:
-        return desc(products.createdAt);
+        return [asc(products.position), desc(products.createdAt)];
     }
   }
 
@@ -294,6 +298,7 @@ export class CatalogService {
       id: row.id,
       slug: row.slug,
       name: row.name,
+      position: row.position,
       priceFrom: priceFrom(row.basePrice, mine),
       inStock: mine.some((variant) =>
         isVariantSellable(row, variant.stock, 1, now),
@@ -326,6 +331,7 @@ export class CatalogService {
       description: row.description,
       status: row.status,
       basePrice: row.basePrice,
+      position: row.position,
       priceFrom: priceFrom(row.basePrice, variants),
       inStock: variants.some((variant) =>
         isVariantSellable(row, variant.stock, 1, now),

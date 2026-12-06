@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../fetch";
 import { unwrap, type PathBody } from "../../envelope";
 import type { components } from "../../schema";
@@ -8,6 +8,7 @@ type ProductDetail = components["schemas"]["ProductDetailDto"];
 type ProductSummary = components["schemas"]["ProductSummaryDto"];
 type CreateProductBody = PathBody<"/admin/products", "post">;
 type UpdateProductBody = PathBody<"/admin/products/{id}", "patch">;
+type ReorderProductsBody = PathBody<"/admin/products/reorder", "patch">;
 type CreateVariantBody = PathBody<"/admin/products/{id}/variants", "post">;
 type UpdateVariantBody = PathBody<
   "/admin/products/{id}/variants/{variantId}",
@@ -74,6 +75,50 @@ export function useSaveProductBulk(id: string) {
       }),
     ),
   );
+}
+
+export function useReorderProducts(listParams?: AdminProductsQuery) {
+  const queryClient = useQueryClient();
+  const listKey = adminKeys.products(listParams);
+
+  return useMutation({
+    mutationFn: async (body: ReorderProductsBody) => {
+      const { error } = await api.PATCH("/admin/products/reorder", { body });
+      if (error) throw error;
+    },
+    onMutate: async (body) => {
+      await queryClient.cancelQueries({ queryKey: listKey });
+      const previous = queryClient.getQueryData<ProductSummary[]>(listKey);
+      if (previous) {
+        const byId = new Map(previous.map((item) => [item.id, item]));
+        const next: ProductSummary[] = [];
+        const seen = new Set<string>();
+        for (const id of body.productIds) {
+          const item = byId.get(id);
+          if (item && !seen.has(id)) {
+            next.push({ ...item, position: next.length });
+            seen.add(id);
+          }
+        }
+        for (const item of previous) {
+          if (!seen.has(item.id)) {
+            next.push({ ...item, position: next.length });
+          }
+        }
+        queryClient.setQueryData<ProductSummary[]>(listKey, next);
+      }
+      return { previous };
+    },
+    onError: (_err, _body, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(listKey, context.previous);
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+  });
 }
 
 export function useCreateVariant(productId: string) {

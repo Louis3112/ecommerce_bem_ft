@@ -30,6 +30,7 @@ const product: ProductSummary = {
   id: "product-1",
   slug: "kaos-uji",
   name: "Kaos Uji",
+  position: 0,
   priceFrom: 65_000,
   inStock: true,
   saleType: "ready_stock",
