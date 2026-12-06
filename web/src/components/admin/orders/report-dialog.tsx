@@ -1,8 +1,7 @@
-import { Download, FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import {
   useDownloadOrderReport,
-  useExportOrders,
   type ReportSaleType,
   type ReportScope,
 } from "../../../lib/api/hooks";
@@ -33,36 +32,36 @@ const SCOPE_OPTIONS: {
   label: string;
   hint: string;
 }[] = [
-  {
-    value: "paid_all",
-    label: "Semua terbayar (LPJ / Omzet)",
-    hint: "Sudah dibayar, diproses, dan selesai (dihitung dari tanggal bayar)",
-  },
-  {
-    value: "completed",
-    label: "Selesai saja",
-    hint: "Khusus pesanan yang sudah diterima pembeli (berdasarkan tanggal bayar)",
-  },
-  {
-    value: "pending_payment",
-    label: "Menunggu bayar",
-    hint: "Buat follow-up penagihan, belum termasuk omzet realisasi (tanggal pesan)",
-  },
-  {
-    value: "all",
-    label: "Semua status (audit log)",
-    hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
-  },
-];
+    {
+      value: "paid_all",
+      label: "Semua yang sudah terbayar (LPJ / Omzet)",
+      hint: "Semua pesanan yang sudah dibayar, diproses, dan selesai (terhitung dari tanggal bayar)",
+    },
+    {
+      value: "completed",
+      label: "Selesai saja",
+      hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
+    },
+    {
+      value: "pending_payment",
+      label: "Menunggu bayar",
+      hint: "Untuk follow-up penagihan, bukan perhitungan omzet realisasi (tanggal pesan)",
+    },
+    {
+      value: "all",
+      label: "Semua status (audit log)",
+      hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
+    },
+  ];
 
 const SALE_TYPE_OPTIONS: {
   value: "all" | ReportSaleType;
   label: string;
 }[] = [
-  { value: "all", label: "Semua" },
-  { value: "ready_stock", label: "Ready Stock" },
-  { value: "preorder", label: "Pre-Order" },
-];
+    { value: "all", label: "Semua" },
+    { value: "ready_stock", label: "Ready Stock" },
+    { value: "preorder", label: "Pre-Order" },
+  ];
 
 function reportErrorMessage(err: unknown): string {
   if (err instanceof Error) {
@@ -99,8 +98,7 @@ export function OrderReportDialog({
   const [formError, setFormError] = useState<string | null>(null);
 
   const downloadXlsx = useDownloadOrderReport();
-  const downloadCsv = useExportOrders();
-  const busy = downloadXlsx.isPending || downloadCsv.isPending;
+  const busy = downloadXlsx.isPending;
 
   const applyPreset = (preset: ReportPresetId) => {
     const next = presetDateRange(preset);
@@ -133,22 +131,6 @@ export function OrderReportDialog({
         push({
           kind: "success",
           message: "Laporan Excel (.xlsx) berhasil diunduh",
-        });
-        onClose();
-      },
-      onError: (err) =>
-        push({ kind: "error", message: reportErrorMessage(err) }),
-    });
-  };
-
-  const handleDownloadCsv = () => {
-    const params = buildParams();
-    if (!params) return;
-    downloadCsv.mutate(params, {
-      onSuccess: () => {
-        push({
-          kind: "success",
-          message: "Data pesanan mentah (CSV) berhasil diunduh",
         });
         onClose();
       },
@@ -311,22 +293,12 @@ export function OrderReportDialog({
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
           <Button
             type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={handleDownloadCsv}
-            className="rounded-none text-xs font-bold tracking-widest uppercase"
-          >
-            <Download className="size-4" strokeWidth={2.5} />
-            {downloadCsv.isPending ? "Mengunduh…" : "Unduh CSV"}
-          </Button>
-          <Button
-            type="button"
             disabled={busy}
             onClick={handleDownloadXlsx}
             className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
           >
             <FileSpreadsheet className="size-4" strokeWidth={2.5} />
-            {downloadXlsx.isPending ? "Membuat Excel…" : "Unduh Excel (.xlsx)"}
+            {downloadXlsx.isPending ? "Membuat Excel…" : "Unduh Excel"}
           </Button>
         </div>
       </div>
