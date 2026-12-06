@@ -36,13 +36,13 @@ function ForgotPasswordPage() {
         eyebrow="Akun"
         title="Cek emailmu"
         word="Cek"
-        wordAccent="Email."
+        wordAccent="Email"
       >
         <div className="border border-border bg-card p-6 text-center">
           <MailCheck className="mx-auto size-8 text-volt" strokeWidth={2} />
           <p className="mt-4 text-sm text-muted-foreground">
-            Kalau email itu terdaftar, tautan untuk mengatur ulang password
-            sudah kami kirim. Tautannya berlaku terbatas, jadi segera dicek ya.
+            Kalau email itu terdaftar, tautan reset password sudah kami kirim,
+            segera dicek ya karena masa berlakunya terbatas
           </p>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">
@@ -64,10 +64,10 @@ function ForgotPasswordPage() {
       eyebrow="Akun"
       title="Lupa password"
       word="Atur"
-      wordAccent="Ulang."
+      wordAccent="Ulang"
     >
       <p className="-mt-4 mb-6 text-sm text-muted-foreground">
-        Masukkan email akunmu, kami kirim tautan untuk mengatur ulang password.
+        Masukkan email akunmu, nanti kami kirim tautan buat atur ulang password
       </p>
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <Field label="Email" error={form.formState.errors.email?.message}>

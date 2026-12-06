@@ -17,9 +17,9 @@ import { settingsSaveError } from "./store-section";
 
 function qrisUploadError(err: unknown): string {
   return friendlyError(err, {
-    400: "Pilih dulu gambar QRIS-nya.",
-    413: "Ukuran gambar QRIS maksimal 5 MB.",
-    415: "Format gambar harus JPG, PNG, WebP, atau AVIF.",
+    400: "Pilih dulu gambar QRIS-nya ya",
+    413: "Ukuran gambar QRIS maksimal 5 MB",
+    415: "Format gambar harus JPG, PNG, WebP, atau AVIF",
   });
 }
 
@@ -59,7 +59,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
       },
       {
         onSuccess: () =>
-          push({ kind: "success", message: "Rekening tersimpan." }),
+          push({ kind: "success", message: "Rekening tersimpan" }),
         onError: (err) =>
           push({ kind: "error", message: settingsSaveError(err) }),
       },
@@ -75,8 +75,8 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
           push({
             kind: "success",
             message: next
-              ? "Transfer manual aktif lagi."
-              : "Transfer manual disembunyikan dari checkout.",
+              ? "Transfer manual aktif lagi"
+              : "Transfer manual disembunyikan dari checkout",
           }),
         onError: (err) => {
           setManualEnabled(!next);
@@ -95,8 +95,8 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
           push({
             kind: "success",
             message: next
-              ? "Checkout kembali aktif."
-              : "Checkout dijeda untuk sementara.",
+              ? "Checkout aktif kembali"
+              : "Checkout dijeda sementara",
           }),
         onError: (err) => {
           setCheckoutEnabled(!next);
@@ -109,7 +109,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
   const handleUploadQris = (file: File) => {
     uploadQrisMut.mutate(file, {
       onSuccess: () =>
-        push({ kind: "success", message: "Gambar QRIS tersimpan." }),
+        push({ kind: "success", message: "Gambar QRIS tersimpan" }),
       onError: (err) => push({ kind: "error", message: qrisUploadError(err) }),
     });
   };
@@ -117,7 +117,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
   const handleDeleteQris = () => {
     deleteQrisMut.mutate(undefined, {
       onSuccess: () =>
-        push({ kind: "success", message: "Gambar QRIS dihapus." }),
+        push({ kind: "success", message: "Gambar QRIS dihapus" }),
       onError: (err) =>
         push({ kind: "error", message: settingsSaveError(err) }),
     });
@@ -133,7 +133,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
       error={error}
       isEmpty={!data}
       onRetry={() => void refetch()}
-      emptyMessage="Pengaturan pembayaran belum tersedia."
+      emptyMessage="Pengaturan pembayaran belum tersedia"
       skeleton="list"
     >
       <div className="grid gap-4 border border-border bg-background p-4">
@@ -148,7 +148,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
           />
         </div>
         <p className="-mt-2 text-xs text-muted-foreground">
-          Matikan untuk menjeda checkout sementara.
+          Matikan kalau mau menjeda checkout sementara
         </p>
 
         <div className="sm:max-w-xs">
@@ -162,8 +162,8 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
           />
         </div>
         <p className="-mt-2 text-xs text-muted-foreground">
-          Matikan untuk menyembunyikan transfer dari checkout. Minimal satu
-          metode harus tetap aktif.
+          Matikan untuk sembunyikan transfer dari checkout, tapi minimal satu
+          metode harus tetap aktif
         </p>
         {manualEnabled ? (
           <>
@@ -207,9 +207,9 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
               </div>
             </div>
             <p className="-mt-2 text-xs text-muted-foreground">
-              Rekening yang tampil di instruksi bayar pembeli. Kosongkan kalau
-              belum ada — pembeli diminta hubungi toko (atau gunakan QRIS di
-              bawah).
+              Rekening ini tampil di instruksi bayar pembeli, kosongkan kalau
+              belum ada biar pembeli diarahkan hubungi toko atau pakai QRIS di
+              bawah
             </p>
 
             <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
@@ -287,7 +287,7 @@ export function PaymentSection({ isAdmin }: { isAdmin: boolean }) {
                 ) : null}
               </div>
               <p className="text-xs text-muted-foreground">
-                Format PNG/JPG/WebP/AVIF, maksimal 5 MB.
+                Format PNG/JPG/WebP/AVIF, maksimal 5 MB
               </p>
             </div>
           </>

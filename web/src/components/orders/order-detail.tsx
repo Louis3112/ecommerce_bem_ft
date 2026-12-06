@@ -35,14 +35,14 @@ function receiptUploadMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) {
       return friendlyError(err, {
-        409: "Pesanan ini sudah berubah, bukti tak perlu lagi ya.",
+        409: "Status pesanan ini sudah berubah, jadi tidak perlu unggah bukti lagi ya",
       });
     }
     if (err.status === 400 || err.status === 413 || err.status === 415) {
       return friendlyError(err, {
-        400: "Pilih dulu foto bukti transfernya ya.",
-        413: "Fotonya kebesaran, maksimal 5MB ya.",
-        415: "Format foto harus JPG atau PNG ya.",
+        400: "Pilih dulu foto bukti transfernya ya",
+        413: "Ukuran fotonya kebesaran, maksimal 5 MB ya",
+        415: "Format foto harus JPG atau PNG ya",
       });
     }
   }
@@ -51,7 +51,7 @@ function receiptUploadMessage(err: unknown): string {
 
 function cancelOrderMessage(err: unknown): string {
   return friendlyError(err, {
-    409: "Pesanan ini sudah nggak bisa dibatalkan.",
+    409: "Pesanan ini sudah tidak bisa dibatalkan",
   });
 }
 
@@ -167,8 +167,8 @@ export function OrderDetail({ id }: { id: string }) {
                 Bayar sekarang
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                Info pembayaran pesanan ini tidak tersedia. Hubungi toko untuk
-                lanjut bayar ya.
+                Info pembayaran untuk pesanan ini belum tersedia, hubungi
+                pengelola toko buat lanjut bayar ya
               </p>
             </div>
           )}
@@ -241,7 +241,8 @@ export function OrderDetail({ id }: { id: string }) {
               Instruksi pembayaran
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Rekening toko belum tersedia. Hubungi toko untuk info transfer ya.
+              Rekening toko belum tersedia, hubungi pengelola toko buat detail
+              transfernya ya
             </p>
           </div>
         )}

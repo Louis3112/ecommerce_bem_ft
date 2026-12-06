@@ -55,19 +55,19 @@ export function validateReportRange(
   endDate: string,
 ): string | null {
   if (!startDate || !endDate) {
-    return "Pilih tanggal mulai dan tanggal akhir dulu.";
+    return "Pilih tanggal mulai dan tanggal akhir dulu ya";
   }
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-    return "Format tanggal tidak valid.";
+    return "Format tanggal tidak valid";
   }
   if (end < start) {
-    return "Tanggal akhir harus sama atau setelah tanggal mulai.";
+    return "Tanggal akhir harus sama atau setelah tanggal mulai";
   }
   const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
   if (days > MAX_REPORT_DAYS) {
-    return `Rentang laporan maksimal ${MAX_REPORT_DAYS} hari.`;
+    return `Rentang laporan maksimal ${MAX_REPORT_DAYS} hari`;
   }
   return null;
 }

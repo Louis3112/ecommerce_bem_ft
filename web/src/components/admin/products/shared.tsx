@@ -72,10 +72,10 @@ export function validatePreorderWindow(
   const starts = new Date(startsLocal);
   const ends = new Date(endsLocal);
   if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) {
-    return "Format tanggal pre-order tidak valid.";
+    return "Format tanggal pre-order tidak valid";
   }
   if (ends <= starts) {
-    return "Waktu tutup PO harus setelah waktu mulai PO.";
+    return "Waktu tutup PO harus setelah waktu mulai PO";
   }
   return null;
 }
@@ -91,18 +91,18 @@ export function productSaveError(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) {
     if (error.message.includes("No category")) {
       return friendlyError(error, {
-        400: "Kategorinya sudah dihapus. Pilih kategori lain.",
+        400: "Kategorinya sudah dihapus, pilih kategori lain ya",
       });
     }
     if (error.message.includes("Pre-order end time must be after start time")) {
       return friendlyError(error, {
-        400: "Waktu tutup PO harus setelah waktu mulai PO.",
+        400: "Waktu tutup PO harus setelah waktu mulai PO",
       });
     }
   }
   return friendlyError(error, {
-    400: "Periksa lagi isian produknya. Ada yang belum sesuai.",
-    409: "Nama atau SKU sudah dipakai produk lain. Gunakan yang lain.",
+    400: "Cek lagi isian produknya, ada yang belum sesuai",
+    409: "Nama atau SKU sudah dipakai produk lain, ganti yang lain ya",
   });
 }
 
@@ -110,40 +110,40 @@ export function variantSaveError(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) {
     if (error.message.includes("already has a variant")) {
       return friendlyError(error, {
-        409: "Kombinasi ukuran, warna, dan model ini sudah ada.",
+        409: "Kombinasi ukuran, warna, dan model ini sudah ada",
       });
     }
     return friendlyError(error, {
-      409: "SKU ini sudah dipakai. Gunakan SKU lain.",
+      409: "SKU ini sudah dipakai, ganti SKU lain ya",
     });
   }
   return friendlyError(error, {
-    400: "Periksa lagi isian variannya. Ada yang belum sesuai.",
-    404: "Produknya sudah tidak ada. Muat ulang daftarnya.",
+    400: "Cek lagi isian variannya, ada yang belum sesuai",
+    404: "Produknya sudah tidak ada, coba muat ulang daftarnya",
   });
 }
 
 export function variantRowError(error: unknown): string {
   return friendlyError(error, {
-    400: "Periksa lagi isian variannya. Ada yang belum sesuai.",
-    404: "Varian ini sudah tidak ada. Muat ulang daftarnya.",
+    400: "Cek lagi isian variannya, ada yang belum sesuai",
+    404: "Varian ini sudah tidak ada, coba muat ulang daftarnya",
   });
 }
 
 export function photoError(error: unknown): string {
   return friendlyError(error, {
-    400: "Periksa lagi isian fotonya. Ada yang belum sesuai.",
-    404: "Foto atau produknya sudah tidak ada. Muat ulang daftarnya.",
+    400: "Cek lagi isian fotonya, ada yang belum sesuai",
+    404: "Foto atau produknya sudah tidak ada, coba muat ulang daftarnya",
   });
 }
 
 export function uploadError(error: unknown): string {
   return friendlyError(error, {
-    400: "Pilih foto dulu.",
-    404: "Produknya sudah tidak ada. Muat ulang daftarnya.",
-    413: "Ukuran foto maksimal 5 MB. Pilih foto yang lebih kecil.",
-    415: "Gunakan foto JPG, PNG, WebP, atau AVIF saja.",
-    422: "Fotonya tidak bisa dibaca. Pilih foto lain.",
+    400: "Pilih foto dulu ya",
+    404: "Produknya sudah tidak ada, coba muat ulang daftarnya",
+    413: "Ukuran foto maksimal 5 MB, pilih foto yang lebih kecil ya",
+    415: "Pakai foto format JPG, PNG, WebP, atau AVIF aja ya",
+    422: "Fotonya gagal dibaca, coba pilih foto lain ya",
   });
 }
 

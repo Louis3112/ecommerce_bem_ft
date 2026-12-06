@@ -46,7 +46,7 @@ async function fetchAuthorizedBlob(path: string): Promise<{
     const body = (await response.json().catch(() => null)) as {
       error?: { message?: string };
     } | null;
-    throw new Error(body?.error?.message ?? "Gagal mengunduh laporan.");
+    throw new Error(body?.error?.message ?? "Gagal mengunduh laporan");
   }
 
   return {

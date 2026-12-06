@@ -167,19 +167,19 @@ export function ProductEditor({
 
   const handleDiscard = () => {
     resetFromDetail(detail);
-    push({ kind: "success", message: "Perubahan draft dibatalkan." });
+    push({ kind: "success", message: "Perubahan draft dibatalkan" });
   };
 
   const handleSaveAll = async () => {
     if (!dirty || saving) return;
 
     if (!name.trim()) {
-      setFormError("Nama produk tidak boleh kosong.");
+      setFormError("Nama produk tidak boleh kosong");
       return;
     }
     const basePrice = parseRupiah(price.raw);
     if (basePrice === null) {
-      setFormError("Harga dasar harus angka rupiah lebih dari 0.");
+      setFormError("Harga dasar harus berupa angka rupiah lebih dari 0");
       return;
     }
     const variantErr = validateDraftVariants(draftVariants);
@@ -279,7 +279,7 @@ export function ProductEditor({
       queryClient.setQueryData(adminKeys.product(detail.id), saved);
       refreshProducts(queryClient);
       resetFromDetail(saved);
-      push({ kind: "success", message: "Semua perubahan produk tersimpan." });
+      push({ kind: "success", message: "Semua perubahan produk tersimpan" });
     } catch (err) {
       push({ kind: "error", message: productSaveError(err) });
     } finally {
@@ -350,15 +350,15 @@ export function ProductEditor({
             </select>
             <p className="mt-1.5 text-xs text-muted-foreground">
               {status === "draft"
-                ? "Draft: produk tidak ditampilkan secara umum ke customer (hanya terlihat di panel admin)."
+                ? "Draft hanya terlihat di panel admin dan belum tampil ke pembeli"
                 : status === "published"
-                  ? "Aktif: produk tampil di katalog dan dapat dipesan customer."
-                  : "Diarsipkan: produk disembunyikan dari katalog tanpa menghapus riwayat pesanan."}
+                  ? "Aktif membuat produk tampil di katalog dan siap dipesan pembeli"
+                  : "Diarsipkan menyembunyikan produk dari katalog tanpa menghapus riwayat pesanan"}
             </p>
           </div>
           <div>
             <label className={LABEL} htmlFor="edit-category">
-              Kategori — sekarang: {currentCategory ?? "tanpa kategori"}
+              Kategori (sekarang: {currentCategory ?? "tanpa kategori"})
             </label>
             <select
               id="edit-category"
@@ -400,9 +400,9 @@ export function ProductEditor({
           {saleType === "preorder" && (
             <div className="grid gap-4 border border-volt/40 bg-volt/5 p-4 sm:col-span-2 sm:grid-cols-2">
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                Pelanggan dapat memesan tanpa batas stok gudang selama periode
-                pre-order terbuka. Kosongkan tanggal bila PO dibuka terus selama
-                produk berstatus aktif.
+                Pembeli bisa pesan tanpa batas stok selama periode PO dibuka,
+                kosongkan tanggal kalau PO aktif terus selama produk berstatus
+                aktif
               </p>
               <div>
                 <label className={LABEL} htmlFor="edit-po-starts">

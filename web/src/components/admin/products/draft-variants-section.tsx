@@ -40,20 +40,20 @@ export function DraftVariantsSection({
     event.preventDefault();
     const stock = isPreorder ? 0 : parseStock(stockText);
     if (stock === null) {
-      setAddError("Stok harus angka 0 atau lebih.");
+      setAddError("Stok harus berupa angka 0 atau lebih");
       return;
     }
     const priceValue = priceRaw === "" ? null : parseRupiah(priceRaw);
     if (priceRaw !== "" && priceValue === null) {
-      setAddError("Harga harus angka rupiah lebih dari 0, atau kosongkan.");
+      setAddError(
+        "Harga harus berupa angka rupiah lebih dari 0, atau kosongkan",
+      );
       return;
     }
 
     const nextKey = variantComboKey({ size, color, model });
     if (variants.some((item) => variantComboKey(item) === nextKey)) {
-      setAddError(
-        "Kombinasi ukuran, warna, dan model ini sudah ada di daftar.",
-      );
+      setAddError("Kombinasi ukuran, warna, dan model ini sudah ada di daftar");
       return;
     }
 
@@ -104,15 +104,15 @@ export function DraftVariantsSection({
         <SectionTitle>Varian ({variants.length})</SectionTitle>
         <p className="text-xs text-muted-foreground">
           {isPreorder
-            ? "Mode Pre-Order: stok gudang tidak membatasi pesanan. Geser urutan dengan ↑ ↓."
-            : "Geser urutan dengan ↑ ↓ — tersimpan saat klik Simpan."}
+            ? "Mode Pre-Order: stok tidak membatasi pesanan, geser urutan pakai ↑ ↓"
+            : "Geser urutan pakai ↑ ↓, perubahan baru tersimpan saat klik Simpan"}
         </p>
       </div>
 
       {variants.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Belum ada varian. Tambahkan ukuran, warna, atau model di bawah (jika
-          kosong, sistem membuat satu varian standar).
+          Belum ada varian, tambahkan ukuran, warna, atau model di bawah (kalau
+          kosong, sistem otomatis bikin satu varian standar)
         </p>
       ) : (
         <ul className="mt-3 flex flex-col gap-2">

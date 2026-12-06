@@ -104,12 +104,12 @@ export function CreateProductForm({
     if (saving) return;
 
     if (!name.trim()) {
-      setFormError("Isi nama produk dulu.");
+      setFormError("Isi nama produk dulu ya");
       return;
     }
     const basePrice = parseRupiah(price.raw);
     if (basePrice === null) {
-      setFormError("Harga dasar harus angka rupiah lebih dari 0.");
+      setFormError("Harga dasar harus berupa angka rupiah lebih dari 0");
       return;
     }
     const variantErr = validateDraftVariants(draftVariants);
@@ -139,15 +139,15 @@ export function CreateProductForm({
       const inlineImages =
         !hasFiles && draftPhotos.length > 0
           ? draftPhotos
-            .filter(
-              (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
-                photo.kind === "url",
-            )
-            .map((photo, index) => ({
-              url: photo.url,
-              position: index,
-              ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
-            }))
+              .filter(
+                (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
+                  photo.kind === "url",
+              )
+              .map((photo, index) => ({
+                url: photo.url,
+                position: index,
+                ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
+              }))
           : undefined;
 
       const preorderStartsAt =
@@ -220,7 +220,7 @@ export function CreateProductForm({
       revokePhotoPreviews(draftPhotos);
       queryClient.setQueryData(adminKeys.product(detail.id), detail);
       refreshProducts(queryClient);
-      push({ kind: "success", message: "Produk baru tersimpan." });
+      push({ kind: "success", message: "Produk baru tersimpan" });
       onCreated(detail.id);
     } catch (err) {
       push({ kind: "error", message: productSaveError(err) });
@@ -302,8 +302,8 @@ export function CreateProductForm({
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
               {status === "draft"
-                ? "Draft: produk belum ditampilkan secara umum dan belum dapat dipesan customer (hanya terlihat di panel admin)."
-                : "Publish: produk langsung tampil di katalog dan dapat dipesan customer."}
+                ? "Draft hanya terlihat di panel admin dan belum tampil ke pembeli"
+                : "Publish membuat produk langsung tampil di katalog dan siap dipesan pembeli"}
             </p>
           </div>
           <div className="sm:col-span-2">
@@ -330,9 +330,8 @@ export function CreateProductForm({
           {saleType === "preorder" && (
             <div className="grid gap-4 border border-volt/40 bg-volt/5 p-4 sm:col-span-2 sm:grid-cols-2">
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                Pelanggan dapat memesan tanpa batas stok gudang selama periode
-                pre-order terbuka. Kosongkan tanggal bila PO dibuka terus selama
-                produk berstatus aktif.
+                Pembeli bisa pesan tanpa batas stok selama periode PO dibuka,
+                kosongkan tanggal kalau PO aktif terus selama produk dipublish
               </p>
               <div>
                 <label className={LABEL} htmlFor="new-po-starts">

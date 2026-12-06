@@ -36,22 +36,22 @@ const SCOPE_OPTIONS: {
   {
     value: "paid_all",
     label: "Semua terbayar (LPJ / Omzet)",
-    hint: "Sudah dibayar, diproses, dan selesai — dihitung berdasarkan tanggal bayar.",
+    hint: "Sudah dibayar, diproses, dan selesai (dihitung dari tanggal bayar)",
   },
   {
     value: "completed",
     label: "Selesai saja",
-    hint: "Hanya pesanan yang sudah diserahterimakan ke pembeli (tanggal bayar).",
+    hint: "Khusus pesanan yang sudah diterima pembeli (berdasarkan tanggal bayar)",
   },
   {
     value: "pending_payment",
     label: "Menunggu bayar",
-    hint: "Untuk follow-up penagihan — bukan omzet realisasi (tanggal pesan).",
+    hint: "Buat follow-up penagihan, belum termasuk omzet realisasi (tanggal pesan)",
   },
   {
     value: "all",
     label: "Semua status (audit log)",
-    hint: "Sheet detail memuat semua status; ringkasan omzet tetap khusus terbayar.",
+    hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
   },
 ];
 
@@ -68,15 +68,15 @@ function reportErrorMessage(err: unknown): string {
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
     if (msg.includes("exceed") || msg.includes("366")) {
-      return "Rentang laporan maksimal 366 hari.";
+      return "Rentang laporan maksimal 366 hari";
     }
     if (msg.includes("on or after") || msg.includes("calendar date")) {
-      return "Periode tanggal tidak valid. Periksa tanggal mulai dan akhir.";
+      return "Periode tanggal kurang tepat, coba cek tanggal mulai dan akhirnya ya";
     }
   }
   return friendlyError(err, {
-    400: "Parameter laporan tidak valid. Periksa periode tanggal lalu coba lagi.",
-    422: "Parameter laporan tidak valid. Periksa periode tanggal lalu coba lagi.",
+    400: "Parameter laporan belum sesuai, cek periode tanggal lalu coba lagi",
+    422: "Parameter laporan belum sesuai, cek periode tanggal lalu coba lagi",
   });
 }
 
@@ -132,7 +132,7 @@ export function OrderReportDialog({
       onSuccess: () => {
         push({
           kind: "success",
-          message: "Laporan Excel (.xlsx) berhasil diunduh.",
+          message: "Laporan Excel (.xlsx) berhasil diunduh",
         });
         onClose();
       },
@@ -148,7 +148,7 @@ export function OrderReportDialog({
       onSuccess: () => {
         push({
           kind: "success",
-          message: "Data pesanan mentah (CSV) diunduh.",
+          message: "Data pesanan mentah (CSV) berhasil diunduh",
         });
         onClose();
       },
@@ -290,16 +290,16 @@ export function OrderReportDialog({
             <li>
               <strong className="text-foreground">Ringkasan Pemesanan:</strong>{" "}
               rekap item, tipe (Ready Stock / PO), jumlah pcs, harga satuan,
-              rekonsiliasi voucher & ongkir, total omzet, serta tanggal & nama
-              pencetak otomatis.
+              potongan voucher, ongkir, total omzet, plus tanggal & nama
+              pencetak otomatis
             </li>
             <li>
               <strong className="text-foreground">Rekap Varian:</strong> rincian
-              warna, model, dan ukuran untuk kebutuhan gudang/konveksi.
+              warna, model, dan ukuran buat kebutuhan gudang atau konveksi
             </li>
             <li>
               <strong className="text-foreground">Detail Transaksi:</strong>{" "}
-              daftar pesanan untuk verifikasi mutasi rekening.
+              daftar pesanan lengkap buat cek mutasi rekening
             </li>
           </ul>
         </div>

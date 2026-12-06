@@ -47,8 +47,8 @@ function AdminOrders() {
             Pesanan
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Antrean konfirmasi transfer, pemrosesan pesanan, dan verifikasi
-            pengambilan.
+            Kelola konfirmasi transfer, proses pesanan, dan verifikasi
+            pengambilan di sini
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -100,7 +100,7 @@ function AdminOrders() {
         error={list.error}
         isEmpty={orders.length === 0}
         onRetry={() => void list.refetch()}
-        emptyMessage="Belum ada pesanan."
+        emptyMessage="Belum ada pesanan"
         skeleton="table"
       >
         <div className="mt-6 overflow-x-auto border border-border bg-card">

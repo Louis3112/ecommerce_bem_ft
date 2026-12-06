@@ -22,8 +22,8 @@ import {
   type DeliveryZone,
 } from "./shared";
 
-const ZONE_NAME_TAKEN = "Nama zona ini sudah dipakai. Pakai nama lain.";
-const ZONE_GONE = "Zona ini sudah tidak ada. Muat ulang daftarnya.";
+const ZONE_NAME_TAKEN = "Nama zona ini sudah dipakai, pakai nama lain ya";
+const ZONE_GONE = "Zona ini sudah tidak ada, coba muat ulang daftarnya";
 
 function zoneSaveError(err: unknown): string {
   return friendlyError(err, { 409: ZONE_NAME_TAKEN });
@@ -46,14 +46,14 @@ function ZoneRow({ zone }: { zone: DeliveryZone }) {
   const remove = () => {
     if (
       !window.confirm(
-        `Hapus zona "${zone.name}"? Tindakan ini tidak bisa dibatalkan.`,
+        `Hapus zona "${zone.name}"? Tindakan ini tidak bisa dibatalkan`,
       )
     ) {
       return;
     }
     deleteMut.mutate(undefined, {
       onSuccess: () =>
-        push({ kind: "success", message: `Zona ${zone.name} dihapus.` }),
+        push({ kind: "success", message: `Zona ${zone.name} dihapus` }),
       onError: (err) => push({ kind: "error", message: zoneDeleteError(err) }),
     });
   };
@@ -79,8 +79,8 @@ function ZoneRow({ zone }: { zone: DeliveryZone }) {
           push({
             kind: "success",
             message: next
-              ? `Zona ${zone.name} aktif lagi.`
-              : `Zona ${zone.name} dimatikan.`,
+              ? `Zona ${zone.name} aktif lagi`
+              : `Zona ${zone.name} dimatikan`,
           });
         },
         onError: (err) => push({ kind: "error", message: zoneSaveError(err) }),
@@ -99,20 +99,20 @@ function ZoneRow({ zone }: { zone: DeliveryZone }) {
   const save = () => {
     const cleanName = name.trim();
     if (cleanName.length === 0) {
-      push({ kind: "error", message: "Nama zona tidak boleh kosong." });
+      push({ kind: "error", message: "Nama zona tidak boleh kosong" });
       return;
     }
     const feeValue = parseIntText(fee.raw);
     if (feeValue === null) {
       push({
         kind: "error",
-        message: "Ongkos harus angka rupiah 0 atau lebih.",
+        message: "Ongkos harus angka rupiah 0 atau lebih",
       });
       return;
     }
     const sortOrder = parseIntText(sortText);
     if (sortOrder === null) {
-      push({ kind: "error", message: "Urutan harus angka 0 atau lebih." });
+      push({ kind: "error", message: "Urutan harus angka 0 atau lebih" });
       return;
     }
     updateMut.mutate(
@@ -122,7 +122,7 @@ function ZoneRow({ zone }: { zone: DeliveryZone }) {
           setEditing(false);
           push({
             kind: "success",
-            message: `Zona ${cleanName} diperbarui.`,
+            message: `Zona ${cleanName} diperbarui`,
           });
         },
         onError: (err) => push({ kind: "error", message: zoneSaveError(err) }),
@@ -274,18 +274,18 @@ export function ZoneSection({ isAdmin }: { isAdmin: boolean }) {
     event.preventDefault();
     const cleanName = name.trim();
     if (cleanName.length === 0) {
-      setFormError("Isi nama zona dulu.");
+      setFormError("Isi nama zona dulu ya");
       return;
     }
     const feeValue = parseIntText(fee.raw);
     if (feeValue === null) {
-      setFormError("Ongkos harus angka rupiah 0 atau lebih.");
+      setFormError("Ongkos harus angka rupiah 0 atau lebih");
       return;
     }
     const trimmedSort = sortText.trim();
     const sortOrder = trimmedSort === "" ? null : parseIntText(trimmedSort);
     if (trimmedSort !== "" && sortOrder === null) {
-      setFormError("Urutan harus angka 0 atau lebih.");
+      setFormError("Urutan harus angka 0 atau lebih");
       return;
     }
     setFormError(null);
@@ -302,7 +302,7 @@ export function ZoneSection({ isAdmin }: { isAdmin: boolean }) {
           fee.reset("");
           setSortText("");
           setIsActive(true);
-          push({ kind: "success", message: `Zona ${cleanName} tersimpan.` });
+          push({ kind: "success", message: `Zona ${cleanName} tersimpan` });
         },
         onError: (err) => push({ kind: "error", message: zoneSaveError(err) }),
       },
@@ -376,7 +376,7 @@ export function ZoneSection({ isAdmin }: { isAdmin: boolean }) {
         error={error}
         isEmpty={zones.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Belum ada zona pengiriman."
+        emptyMessage="Belum ada zona pengiriman"
         skeleton="list"
       >
         <ul className="mt-4 flex flex-col gap-2">

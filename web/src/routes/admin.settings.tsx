@@ -27,7 +27,7 @@ function AdminSettings() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Atur kategori, ongkos antar, voucher, dan operasional toko di satu
-          tempat.
+          tempat
         </p>
       </div>
 
@@ -35,7 +35,7 @@ function AdminSettings() {
         <Section
           id="kategori"
           title="Kategori"
-          desc="Kelompok produk di katalog. Nomor urutan kecil tampil lebih dulu."
+          desc="Kelompok produk di katalog, nomor urutan kecil tampil lebih dulu"
           open={openId === "kategori"}
           onToggle={() =>
             setOpenId((current) => (current === "kategori" ? null : "kategori"))
@@ -48,7 +48,7 @@ function AdminSettings() {
           <Section
             id="zona"
             title="Zona Pengiriman"
-            desc="Ongkos antar per wilayah. Matikan zona yang sedang tidak dilayani."
+            desc="Ongkos antar per wilayah, matikan zona yang lagi tidak dilayani"
             open={openId === "zona"}
             onToggle={() =>
               setOpenId((current) => (current === "zona" ? null : "zona"))
@@ -61,7 +61,7 @@ function AdminSettings() {
         <Section
           id="voucher"
           title="Voucher"
-          desc="Kode potongan untuk pembeli. Pilih salah satu: persen atau nominal rupiah."
+          desc="Kode potongan untuk pembeli, bisa pilih persen atau nominal rupiah"
           open={openId === "voucher"}
           onToggle={() =>
             setOpenId((current) => (current === "voucher" ? null : "voucher"))
@@ -73,7 +73,7 @@ function AdminSettings() {
         <Section
           id="pembayaran"
           title="Cara Pembayaran"
-          desc="Metode yang bisa dipilih pembeli saat checkout."
+          desc="Metode bayar yang bisa dipilih pembeli saat checkout"
           open={openId === "pembayaran"}
           onToggle={() =>
             setOpenId((current) =>
@@ -87,7 +87,7 @@ function AdminSettings() {
         <Section
           id="toko"
           title="Pengaturan Toko"
-          desc="Batas waktu menunggu pembayaran dan masa berlaku tautan atur kata sandi."
+          desc="Atur batas waktu pembayaran dan masa berlaku tautan reset kata sandi"
           open={openId === "toko"}
           onToggle={() =>
             setOpenId((current) => (current === "toko" ? null : "toko"))

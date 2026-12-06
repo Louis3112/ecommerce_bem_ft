@@ -41,7 +41,7 @@ const inputClass =
 
 function checkoutItemsMessage(err: unknown): string {
   const base = friendlyError(err, {
-    409: "Ada barang berubah. Cek keranjang lagi ya.",
+    409: "Ada barang di keranjang yang berubah, coba cek lagi ya",
   });
   if (err instanceof ApiError && err.details.length > 0) {
     const skus = [
@@ -118,7 +118,7 @@ function CheckoutPage() {
   const onSubmit = form.handleSubmit((values) => {
     const voucherCode = values.voucherCode?.trim().toUpperCase();
     if (!paymentMethod) {
-      form.setError("root", { message: "Pilih cara bayar dulu ya." });
+      form.setError("root", { message: "Pilih cara bayar dulu ya" });
       return;
     }
     checkout.mutate(
@@ -149,7 +149,7 @@ function CheckoutPage() {
             if (backend.includes("Payment gateway")) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  503: "Pembayaran otomatis lagi bermasalah. Coba transfer manual ya.",
+                  503: "Pembayaran otomatis lagi bermasalah, coba transfer manual dulu ya",
                 }),
               });
               return;
@@ -162,7 +162,7 @@ function CheckoutPage() {
             if (err.status === 409 && backend.includes("Your cart is empty")) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  409: "Keranjangmu kosong. Yuk pilih barang lagi ya.",
+                  409: "Keranjangmu masih kosong, yuk pilih barang dulu",
                 }),
               });
               return;
@@ -173,7 +173,7 @@ function CheckoutPage() {
             ) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  409: "Barang Ready Stock dan Pre-Order tidak bisa digabung dalam satu pesanan. Pisahkan di keranjang ya.",
+                  409: "Barang Ready Stock dan Pre-Order tidak bisa digabung dalam satu pesanan, pisahkan di keranjang dulu ya",
                 }),
               });
               return;
@@ -193,7 +193,7 @@ function CheckoutPage() {
             ) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  400: "Zona pengiriman berubah. Pilih ulang ya.",
+                  400: "Zona pengirimannya berubah, pilih ulang ya",
                 }),
               });
               return;
@@ -205,7 +205,7 @@ function CheckoutPage() {
             ) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  400: "Cara bayar itu tidak aktif. Pilih yang lain ya.",
+                  400: "Cara bayar itu lagi tidak aktif, pilih yang lain ya",
                 }),
               });
               return;
@@ -216,7 +216,7 @@ function CheckoutPage() {
             ) {
               form.setError("root", {
                 message: friendlyError(err, {
-                  400: "Pengiriman lagi off. Pilih ambil di counter ya.",
+                  400: "Pengiriman lagi tutup, pilih ambil di counter dulu ya",
                 }),
               });
               return;
@@ -230,8 +230,8 @@ function CheckoutPage() {
             form.setError("voucherCode", {
               message:
                 err.status === 404
-                  ? "Kode voucher tidak dikenal. Periksa lagi ya."
-                  : "Voucher ini lagi tidak bisa dipakai. Coba kode lain ya.",
+                  ? "Kode voucher tidak ditemukan, coba cek lagi ya"
+                  : "Voucher ini lagi tidak bisa dipakai, coba kode lain ya",
             });
             return;
           }
@@ -248,7 +248,7 @@ function CheckoutPage() {
               "voucherCode",
             ]),
             {
-              403: "Emailmu belum diverifikasi. Cek inbox buat tautannya, terus coba lagi ya.",
+              403: "Emailmu belum terverifikasi, cek inbox buat tautannya lalu coba lagi ya",
             },
           );
         },
@@ -280,7 +280,7 @@ function CheckoutPage() {
         error={error}
         isEmpty={items.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Keranjang kosong — tidak bisa checkout."
+        emptyMessage="Keranjang masih kosong, belum bisa checkout"
       >
         {cart?.hasMixedSaleTypes && (
           <div className="mt-10 border border-destructive bg-destructive p-5 text-destructive-foreground">
@@ -288,14 +288,14 @@ function CheckoutPage() {
               Ready Stock dan Pre-Order harus dipisah
             </p>
             <p className="mt-1 text-sm">
-              Keranjangmu masih mencampur barang Ready Stock dan Pre-Order.{" "}
+              Keranjangmu masih mencampur barang Ready Stock dan Pre-Order,{" "}
               <Link
                 to="/cart"
                 className="font-bold underline underline-offset-4"
               >
-                Kembali ke keranjang
+                kembali ke keranjang
               </Link>{" "}
-              untuk memisahkannya dulu.
+              untuk memisahkannya dulu ya
             </p>
           </div>
         )}
@@ -305,8 +305,8 @@ function CheckoutPage() {
               Checkout lagi dijeda sebentar
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Toko lagi tutup pemesanan untuk sementara. Keranjangmu aman — coba
-              lagi nanti ya.
+              Toko lagi tutup pemesanan sementara, tapi tenang keranjangmu aman,
+              coba lagi nanti ya
             </p>
           </div>
         )}
@@ -358,8 +358,8 @@ function CheckoutPage() {
               </div>
               {!deliveryOn && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Pengiriman lagi off — semua pesanan diambil di counter untuk
-                  sementara.
+                  Pengiriman lagi tutup sementara, jadi semua pesanan diambil di
+                  counter dulu ya
                 </p>
               )}
             </div>

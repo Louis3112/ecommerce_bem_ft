@@ -104,7 +104,7 @@ function OrdersPage() {
         error={error}
         isEmpty={orders.length === 0}
         onRetry={() => void refetch()}
-        emptyMessage="Belum ada pesanan."
+        emptyMessage="Belum ada pesanan"
       >
         <ul className="mt-10 flex flex-col gap-4">
           {orders.map((order, index) => (

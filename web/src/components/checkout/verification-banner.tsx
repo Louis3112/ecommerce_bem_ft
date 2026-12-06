@@ -19,9 +19,9 @@ export function VerificationBanner({
               Verifikasi emailmu dulu
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Checkout baru terbuka setelah email{" "}
+              Checkout baru kebuka setelah email{" "}
               <span className="font-mono text-foreground">{myEmail}</span>{" "}
-              terverifikasi. Cek kotak masukmu.
+              terverifikasi, coba cek kotak masukmu ya
             </p>
           </div>
           <button
