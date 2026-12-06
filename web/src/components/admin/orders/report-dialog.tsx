@@ -32,36 +32,36 @@ const SCOPE_OPTIONS: {
   label: string;
   hint: string;
 }[] = [
-  {
-    value: "paid_all",
-    label: "Semua yang sudah terbayar (LPJ / Omzet)",
-    hint: "Semua pesanan yang sudah dibayar, diproses, dan selesai (terhitung dari tanggal bayar)",
-  },
-  {
-    value: "completed",
-    label: "Selesai saja",
-    hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
-  },
-  {
-    value: "pending_payment",
-    label: "Menunggu bayar",
-    hint: "Untuk follow-up penagihan, bukan perhitungan omzet realisasi (tanggal pesan)",
-  },
-  {
-    value: "all",
-    label: "Semua status (audit log)",
-    hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
-  },
-];
+    {
+      value: "completed",
+      label: "Pesanan yang selesai",
+      hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
+    },
+    {
+      value: "paid_all",
+      label: "Pesanan yang sudah dibayar (LPJ / Omzet)",
+      hint: "Semua pesanan yang sudah dibayar pembeli (terhitung dari tanggal bayar)",
+    },
+    {
+      value: "pending_payment",
+      label: "Menunggu pembayaran",
+      hint: "Hanya pesanan yang statusnya masih menunggu pembayaran (terhitung dari tanggal pesan)",
+    },
+    {
+      value: "all",
+      label: "Semua status (audit log)",
+      hint: "Laporan memuat semua status, tapi perhitungan omzet hanya menghitung pesanan yang telah dibayar pembeli",
+    },
+  ];
 
 const SALE_TYPE_OPTIONS: {
   value: "all" | ReportSaleType;
   label: string;
 }[] = [
-  { value: "all", label: "Semua" },
-  { value: "ready_stock", label: "Ready Stock" },
-  { value: "preorder", label: "Pre-Order" },
-];
+    { value: "all", label: "Semua" },
+    { value: "ready_stock", label: "Ready Stock" },
+    { value: "preorder", label: "Pre-Order" },
+  ];
 
 function reportErrorMessage(err: unknown): string {
   if (err instanceof Error) {
