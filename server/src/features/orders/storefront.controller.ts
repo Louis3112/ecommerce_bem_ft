@@ -10,12 +10,6 @@ import {
 export class StoreStatusDto {
   @ApiProperty({
     example: true,
-    description: 'False hides the delivery option, checkout is pickup-only',
-  })
-  deliveryEnabled: boolean;
-
-  @ApiProperty({
-    example: true,
     description: 'False lets unverified emails check out',
   })
   requireEmailVerification: boolean;
@@ -51,7 +45,6 @@ export class StorefrontController {
     const pickup = await this.settings.pickupInfo();
 
     return {
-      deliveryEnabled: await this.settings.deliveryEnabled(),
       requireEmailVerification: await this.settings.requireEmailVerification(),
       pickupLocation: pickup.location,
       pickupHours: pickup.hours,

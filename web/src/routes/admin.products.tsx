@@ -65,7 +65,7 @@ function AdminProducts() {
             )}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Klik produk untuk mengubah harga, varian, dan foto.
+            Klik salah satu produk untuk ubah harga, varian, atau fotonya
           </p>
         </div>
         <Button
@@ -83,7 +83,7 @@ function AdminProducts() {
           error={list.error}
           isEmpty={products.length === 0}
           onRetry={() => void list.refetch()}
-          emptyMessage="Belum ada produk."
+          emptyMessage="Belum ada produk"
           skeleton="list"
         >
           <ul className="flex flex-col gap-2">

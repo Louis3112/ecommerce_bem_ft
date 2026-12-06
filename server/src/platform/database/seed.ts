@@ -3,7 +3,6 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import * as schema from './schema/index.js';
 import { categories } from './schema/categories.js';
-import { deliveryZones } from './schema/delivery-zones.js';
 import { productImages } from './schema/product-images.js';
 import { productVariants } from './schema/product-variants.js';
 import { products } from './schema/products.js';
@@ -35,12 +34,6 @@ const SEED_CATEGORIES = [
   { name: 'Apparel', slug: 'apparel', sortOrder: 10 },
   { name: 'Accessories', slug: 'accessories', sortOrder: 20 },
   { name: 'Stationery', slug: 'stationery', sortOrder: 30 },
-];
-
-const SEED_ZONES = [
-  { name: 'Dalam kampus', fee: 5000, sortOrder: 10 },
-  { name: 'Surabaya', fee: 15000, sortOrder: 20 },
-  { name: 'Luar Surabaya', fee: 30000, sortOrder: 30 },
 ];
 
 const SEED_PRODUCTS: SeedProduct[] = [
@@ -178,20 +171,6 @@ async function main(): Promise<void> {
       }
     }
 
-    for (const zone of SEED_ZONES) {
-      await db
-        .insert(deliveryZones)
-        .values(zone)
-        .onConflictDoUpdate({
-          target: deliveryZones.name,
-          set: {
-            fee: zone.fee,
-            sortOrder: zone.sortOrder,
-            updatedAt: new Date(),
-          },
-        });
-    }
-
     let variantCount = 0;
 
     for (const item of SEED_PRODUCTS) {
@@ -266,7 +245,7 @@ async function main(): Promise<void> {
     }
 
     process.stdout.write(
-      `seeded ${SEED_CATEGORIES.length} categories, ${SEED_PRODUCTS.length} products, ${variantCount} variants, ${SEED_ZONES.length} delivery zones\n`,
+      `seeded ${SEED_CATEGORIES.length} categories, ${SEED_PRODUCTS.length} products, ${variantCount} variants\n`,
     );
   } finally {
     await pool.end();

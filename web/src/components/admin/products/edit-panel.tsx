@@ -23,7 +23,7 @@ export function EditPanel({
       error={error}
       isEmpty={!data}
       onRetry={() => void refetch()}
-      emptyMessage="Produk tidak ditemukan."
+      emptyMessage="Produk tidak ditemukan"
       skeleton="form"
     >
       {data ? (

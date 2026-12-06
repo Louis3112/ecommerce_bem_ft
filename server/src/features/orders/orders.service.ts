@@ -12,7 +12,11 @@ import type {
 import { orders } from '@/platform/database/schema/orders.js';
 import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
-import { products } from '@/platform/database/schema/products.js';
+import {
+  isPreorderWindowOpen,
+  products,
+  type ProductSaleType,
+} from '@/platform/database/schema/products.js';
 import { notifySafely } from '@/platform/notifications/notify-safely.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 import {
@@ -45,7 +49,6 @@ import {
   sql,
 } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { DeliveryZonesService } from './delivery-zones.service.js';
 import type {
   CheckoutDto,
   OrderDto,
@@ -69,6 +72,7 @@ interface CartLine {
   size: string | null;
   color: string | null;
   model: string | null;
+  saleType: ProductSaleType;
   productStatus: string;
 }
 
@@ -93,7 +97,6 @@ export class OrdersService {
     private readonly users: UsersService,
     private readonly settings: SettingsService,
     private readonly vouchers: VouchersService,
-    private readonly zones: DeliveryZonesService,
     private readonly notifications: OrderNotificationsService,
     private readonly payments: PaymentRegistry,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
@@ -136,7 +139,6 @@ export class OrdersService {
       }
     }
 
-    const zone = await this.resolveZone(input);
     const paymentMethod = await this.resolvePaymentMethod(input.paymentMethod);
     const gatewayFee = 0;
 
@@ -176,6 +178,9 @@ export class OrdersService {
           color: productVariants.color,
           model: productVariants.model,
           productStatus: products.status,
+          saleType: products.saleType,
+          preorderStartsAt: products.preorderStartsAt,
+          preorderEndsAt: products.preorderEndsAt,
           basePrice: products.basePrice,
         })
         .from(cartItems)
@@ -188,18 +193,35 @@ export class OrdersService {
         throw ApiException.conflict('Your cart is empty');
       }
 
-      const problems = lines
-        .filter(
-          (line) =>
-            line.productStatus !== 'published' || line.quantity > line.stock,
-        )
-        .map<ApiErrorDetailDto>((line) => ({
-          field: line.variantSku,
-          message:
-            line.productStatus !== 'published'
-              ? `${line.productName} is no longer available`
-              : `Only ${line.stock} left of ${line.productName}`,
-        }));
+      const saleTypes = new Set(lines.map((line) => line.saleType));
+      if (saleTypes.size > 1) {
+        throw ApiException.conflict(
+          'Ready stock and pre-order items cannot be combined in one order',
+        );
+      }
+
+      const now = new Date();
+      const problems: ApiErrorDetailDto[] = [];
+      for (const line of lines) {
+        if (line.productStatus !== 'published') {
+          problems.push({
+            field: line.variantSku,
+            message: `${line.productName} is no longer available`,
+          });
+        } else if (line.saleType === 'preorder') {
+          if (!isPreorderWindowOpen(line, now)) {
+            problems.push({
+              field: line.variantSku,
+              message: `Pre-order for ${line.productName} is not open`,
+            });
+          }
+        } else if (line.quantity > line.stock) {
+          problems.push({
+            field: line.variantSku,
+            message: `Only ${line.stock} left of ${line.productName}`,
+          });
+        }
+      }
 
       if (problems.length > 0) {
         throw ApiException.conflict(
@@ -219,6 +241,7 @@ export class OrdersService {
         size: line.size,
         color: line.color,
         model: line.model,
+        saleType: line.saleType,
         productStatus: line.productStatus,
       }));
 
@@ -245,20 +268,20 @@ export class OrdersService {
           userId: account.id,
           buyerEmail: account.email,
           buyerName: account.name,
-          shippingMethod: input.shippingMethod,
+          shippingMethod: 'pickup',
           paymentMethod,
-          deliveryZoneId: zone?.id ?? null,
-          deliveryZoneName: zone?.name ?? null,
-          shippingFee: zone?.fee ?? 0,
-          recipientName: input.recipientName ?? null,
-          recipientPhone: input.recipientPhone ?? null,
-          address: input.address ?? null,
+          deliveryZoneId: null,
+          deliveryZoneName: null,
+          shippingFee: 0,
+          recipientName: null,
+          recipientPhone: null,
+          address: null,
           note: input.note ?? null,
           subtotal,
           discountAmount,
           voucherCode: voucher?.code ?? null,
           gatewayFee,
-          total: subtotal - discountAmount + (zone?.fee ?? 0) + gatewayFee,
+          total: subtotal - discountAmount + gatewayFee,
         })
         .returning({ id: orders.id });
 
@@ -276,6 +299,7 @@ export class OrdersService {
           size: line.size,
           color: line.color,
           model: line.model,
+          saleType: line.saleType,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
           lineTotal: line.unitPrice * line.quantity,
@@ -817,6 +841,7 @@ export class OrdersService {
         size: item.size,
         color: item.color,
         model: item.model,
+        saleType: item.saleType,
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,
@@ -846,29 +871,5 @@ export class OrdersService {
     }
 
     return method;
-  }
-
-  private async resolveZone(
-    input: CheckoutDto,
-  ): Promise<{ id: string; name: string; fee: number } | undefined> {
-    if (input.shippingMethod === 'pickup') {
-      return undefined;
-    }
-
-    if (!(await this.settings.deliveryEnabled())) {
-      throw ApiException.badRequest(
-        'Delivery is turned off, choose pickup instead',
-      );
-    }
-
-    const zone = await this.zones.findActive(input.deliveryZoneId ?? '');
-
-    if (!zone) {
-      throw ApiException.badRequest(
-        'That delivery zone does not exist or is not active',
-      );
-    }
-
-    return { id: zone.id, name: zone.name, fee: zone.fee };
   }
 }

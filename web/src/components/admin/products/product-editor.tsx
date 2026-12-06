@@ -17,16 +17,22 @@ import {
   LABEL,
   NO_CATEGORY,
   PANEL,
+  SALE_TYPE_LABEL,
+  SALE_TYPE_ORDER,
   SELECT_FIELD,
   STATUS_LABEL,
   STATUS_ORDER,
   SectionTitle,
+  fromDatetimeLocal,
   parseRupiah,
   productSaveError,
   refreshProducts,
   text,
+  toDatetimeLocal,
   uploadError,
+  validatePreorderWindow,
   type ProductDetail,
+  type ProductSaleType,
   type ProductStatus,
 } from "./shared";
 import {
@@ -71,6 +77,16 @@ export function ProductEditor({
     text(detail.description) ?? "",
   );
   const [status, setStatus] = useState<ProductStatus>(detail.status);
+  const [saleType, setSaleType] = useState<ProductSaleType>(detail.saleType);
+  const [preorderStartsLocal, setPreorderStartsLocal] = useState(() =>
+    toDatetimeLocal(detail.preorderStartsAt),
+  );
+  const [preorderEndsLocal, setPreorderEndsLocal] = useState(() =>
+    toDatetimeLocal(detail.preorderEndsAt),
+  );
+  const [preorderNote, setPreorderNote] = useState(
+    () => text(detail.preorderNote) ?? "",
+  );
   const [categoryPick, setCategoryPick] = useState("");
 
   const [draftVariants, setDraftVariants] = useState<DraftVariant[]>(() =>
@@ -94,12 +110,23 @@ export function ProductEditor({
 
   const currentCategory = text(detail.categoryName);
   const originalDescription = text(detail.description) ?? "";
+  const originalStartsLocal = toDatetimeLocal(detail.preorderStartsAt);
+  const originalEndsLocal = toDatetimeLocal(detail.preorderEndsAt);
+  const originalPreorderNote = text(detail.preorderNote) ?? "";
+
+  const preorderFieldsDirty =
+    saleType === "preorder" &&
+    (preorderStartsLocal !== originalStartsLocal ||
+      preorderEndsLocal !== originalEndsLocal ||
+      preorderNote.trim() !== originalPreorderNote);
 
   const productDirty =
     name.trim() !== detail.name ||
     price.raw !== String(detail.basePrice) ||
     description.trim() !== originalDescription ||
     status !== detail.status ||
+    saleType !== detail.saleType ||
+    preorderFieldsDirty ||
     categoryPick !== "";
 
   const variantsDirty = isVariantsDirty(draftVariants, deletedVariantIds);
@@ -126,6 +153,10 @@ export function ProductEditor({
     price.reset(String(nextDetail.basePrice));
     setDescription(text(nextDetail.description) ?? "");
     setStatus(nextDetail.status);
+    setSaleType(nextDetail.saleType);
+    setPreorderStartsLocal(toDatetimeLocal(nextDetail.preorderStartsAt));
+    setPreorderEndsLocal(toDatetimeLocal(nextDetail.preorderEndsAt));
+    setPreorderNote(text(nextDetail.preorderNote) ?? "");
     setCategoryPick("");
     setDraftVariants(fromServerVariants(nextDetail.variants));
     setDeletedVariantIds([]);
@@ -136,25 +167,35 @@ export function ProductEditor({
 
   const handleDiscard = () => {
     resetFromDetail(detail);
-    push({ kind: "success", message: "Perubahan draft dibatalkan." });
+    push({ kind: "success", message: "Perubahan draft dibatalkan" });
   };
 
   const handleSaveAll = async () => {
     if (!dirty || saving) return;
 
     if (!name.trim()) {
-      setFormError("Nama produk tidak boleh kosong.");
+      setFormError("Nama produk tidak boleh kosong");
       return;
     }
     const basePrice = parseRupiah(price.raw);
     if (basePrice === null) {
-      setFormError("Harga dasar harus angka rupiah lebih dari 0.");
+      setFormError("Harga dasar harus berupa angka rupiah lebih dari 0");
       return;
     }
     const variantErr = validateDraftVariants(draftVariants);
     if (variantErr) {
       setFormError(variantErr);
       return;
+    }
+    if (saleType === "preorder") {
+      const windowErr = validatePreorderWindow(
+        preorderStartsLocal,
+        preorderEndsLocal,
+      );
+      if (windowErr) {
+        setFormError(windowErr);
+        return;
+      }
     }
 
     setFormError(null);
@@ -192,6 +233,19 @@ export function ProductEditor({
               ? { description: description.trim() }
               : {}),
             ...(status !== detail.status ? { status } : {}),
+            ...(saleType !== detail.saleType ? { saleType } : {}),
+            ...(saleType === "preorder" &&
+            preorderStartsLocal !== originalStartsLocal
+              ? { preorderStartsAt: fromDatetimeLocal(preorderStartsLocal) }
+              : {}),
+            ...(saleType === "preorder" &&
+            preorderEndsLocal !== originalEndsLocal
+              ? { preorderEndsAt: fromDatetimeLocal(preorderEndsLocal) }
+              : {}),
+            ...(saleType === "preorder" &&
+            preorderNote.trim() !== originalPreorderNote
+              ? { preorderNote: preorderNote.trim() || null }
+              : {}),
             ...(categoryPick === ""
               ? {}
               : {
@@ -225,7 +279,7 @@ export function ProductEditor({
       queryClient.setQueryData(adminKeys.product(detail.id), saved);
       refreshProducts(queryClient);
       resetFromDetail(saved);
-      push({ kind: "success", message: "Semua perubahan produk tersimpan." });
+      push({ kind: "success", message: "Semua perubahan produk tersimpan" });
     } catch (err) {
       push({ kind: "error", message: productSaveError(err) });
     } finally {
@@ -294,10 +348,17 @@ export function ProductEditor({
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {status === "draft"
+                ? "Draft hanya terlihat di panel admin dan belum tampil ke pembeli"
+                : status === "published"
+                  ? "Aktif membuat produk tampil di katalog dan siap dipesan pembeli"
+                  : "Diarsipkan menyembunyikan produk dari katalog tanpa menghapus riwayat pesanan"}
+            </p>
           </div>
           <div>
             <label className={LABEL} htmlFor="edit-category">
-              Kategori — sekarang: {currentCategory ?? "tanpa kategori"}
+              Kategori (sekarang: {currentCategory ?? "tanpa kategori"})
             </label>
             <select
               id="edit-category"
@@ -315,6 +376,78 @@ export function ProductEditor({
               ))}
             </select>
           </div>
+          <div className="sm:col-span-2">
+            <span className={LABEL}>Tipe penjualan</span>
+            <div className="flex gap-2">
+              {SALE_TYPE_ORDER.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setSaleType(option)}
+                  className={cn(
+                    "flex-1 border px-3 py-2 text-xs font-bold tracking-widest uppercase transition-colors",
+                    saleType === option
+                      ? "border-volt bg-volt text-volt-foreground"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {SALE_TYPE_LABEL[option]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {saleType === "preorder" && (
+            <div className="grid gap-4 border border-volt/40 bg-volt/5 p-4 sm:col-span-2 sm:grid-cols-2">
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Pembeli bisa pesan tanpa batas stok selama periode PO dibuka,
+                kosongkan tanggal kalau PO aktif terus selama produk berstatus
+                aktif
+              </p>
+              <div>
+                <label className={LABEL} htmlFor="edit-po-starts">
+                  Mulai PO (opsional)
+                </label>
+                <Input
+                  id="edit-po-starts"
+                  type="datetime-local"
+                  className="rounded-none scheme-dark"
+                  disabled={saving}
+                  value={preorderStartsLocal}
+                  onChange={(event) =>
+                    setPreorderStartsLocal(event.target.value)
+                  }
+                />
+              </div>
+              <div>
+                <label className={LABEL} htmlFor="edit-po-ends">
+                  Tutup PO (opsional)
+                </label>
+                <Input
+                  id="edit-po-ends"
+                  type="datetime-local"
+                  className="rounded-none scheme-dark"
+                  disabled={saving}
+                  value={preorderEndsLocal}
+                  onChange={(event) => setPreorderEndsLocal(event.target.value)}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={LABEL} htmlFor="edit-po-note">
+                  Catatan estimasi PO (opsional)
+                </label>
+                <Input
+                  id="edit-po-note"
+                  className="rounded-none"
+                  maxLength={300}
+                  disabled={saving}
+                  value={preorderNote}
+                  onChange={(event) => setPreorderNote(event.target.value)}
+                  placeholder="Contoh: Estimasi produksi 14 hari kerja setelah PO ditutup"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -326,6 +459,7 @@ export function ProductEditor({
             prev.includes(id) ? prev : [...prev, id],
           )
         }
+        saleType={saleType}
         disabled={saving}
       />
 

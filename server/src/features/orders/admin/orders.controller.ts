@@ -23,11 +23,13 @@ import {
 import type { PaginatedData } from '@/shared/pagination/pagination.dto.js';
 import { UuidParam } from '@/shared/http/uuid-param.dto.js';
 import { OrdersAdminService } from './orders.service.js';
+import { OrderReportService } from './order-report.service.js';
 import {
   AdminCancelOrderDto,
   AdminOrderQueryDto,
   OrderDto,
   OrderExportQueryDto,
+  OrderReportQueryDto,
   OrderSummaryDto,
   UpdateOrderStatusDto,
   VerifyPickupDto,
@@ -37,7 +39,32 @@ import {
 @Roles('admin')
 @Controller('admin')
 export class AdminOrdersController {
-  constructor(private readonly orders: OrdersAdminService) {}
+  constructor(
+    private readonly orders: OrdersAdminService,
+    private readonly reports: OrderReportService,
+  ) {}
+
+  @Get('orders/report')
+  @ApiOperation({
+    summary: 'Formatted 3-sheet Excel (.xlsx) order & revenue report',
+    description:
+      'Generates an Excel workbook with Ringkasan Pemesanan (LPJ-ready), Rekap Varian (production breakdown), and Detail Transaksi. Uses cash-basis paid_at for realized scopes and records the authenticated admin as document printer.',
+  })
+  @ApiStandardErrors()
+  async exportReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: OrderReportQueryDto,
+  ): Promise<StreamableFile> {
+    const { buffer, filename } = await this.reports.generateXlsx(
+      query,
+      user.id,
+    );
+
+    return new StreamableFile(buffer, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `attachment; filename="${filename}"`,
+    });
+  }
 
   @Get('orders/export')
   @ApiOperation({
@@ -106,7 +133,7 @@ export class AdminOrdersController {
   @ApiOperation({
     summary: 'Verify a pickup code and complete the order',
     description:
-      'The other half of the pickup code: the counter checks the code the buyer shows against the order number. Matching both completes a paid pickup order in one step. Anything else answers the same 404, so the endpoint cannot probe for order numbers or codes.',
+      'The other half of the pickup code: the counter checks the code the buyer shows against the order number. Matching both atomically completes a paid or processing pickup order in one step. Anything else answers the same 404, so the endpoint cannot probe for order numbers or codes.',
   })
   @ApiDataResponse(OrderDto, {
     description: 'Pickup verified, order completed',

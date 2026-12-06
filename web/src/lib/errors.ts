@@ -20,19 +20,19 @@ export function friendlyError(
       return override;
     }
     if (error.status >= 500 || error.status === 0) {
-      return "Koneksi lagi bermasalah. Coba beberapa saat lagi ya.";
+      return "Koneksi lagi bermasalah, coba sebentar lagi ya";
     }
     if (error.status === 429) {
-      return "Terlalu sering mencoba. Tunggu sebentar ya.";
+      return "Terlalu sering mencoba, tunggu sebentar ya";
     }
     if (error.status === 404) {
-      return "Yang kamu cari tidak ketemu.";
+      return "Yang kamu cari tidak ketemu";
     }
     if (error.status === 409) {
-      return "Data ini sepertinya sudah ada. Coba yang lain ya.";
+      return "Data ini sepertinya sudah ada, coba yang lain ya";
     }
     if (error.status === 401 || error.status === 403) {
-      return "Kamu perlu masuk dulu untuk lanjut.";
+      return "Kamu perlu masuk dulu buat lanjut";
     }
     if (
       error.message &&
@@ -41,12 +41,12 @@ export function friendlyError(
     ) {
       return error.message;
     }
-    return "Ada yang tidak beres. Coba lagi ya.";
+    return "Ada kendala sebentar, coba lagi ya";
   }
 
   if (error instanceof TypeError) {
-    return "Koneksi lagi bermasalah. Coba beberapa saat lagi ya.";
+    return "Koneksi lagi bermasalah, coba sebentar lagi ya";
   }
 
-  return "Ada yang tidak beres. Coba lagi ya.";
+  return "Ada kendala sebentar, coba lagi ya";
 }

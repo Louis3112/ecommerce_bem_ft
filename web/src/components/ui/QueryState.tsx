@@ -188,7 +188,7 @@ export function QueryState({
           {friendlyError(error)}
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Kalau masih gagal, muat ulang halamannya.
+          Kalau masih gagal, coba muat ulang halamannya ya
         </p>
         <button
           type="button"

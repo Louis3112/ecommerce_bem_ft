@@ -4,8 +4,11 @@ import { cartKeys, useRemoveItem, useUpdateItem } from "../../lib/api/hooks";
 import { ApiError } from "../../lib/api/client";
 import { useToasts } from "../ui/Toasts";
 import { imageUrl } from "../../lib/api/images";
-import { formatIDR } from "../../lib/format";
+import { formatDateTime, formatIDR } from "../../lib/format";
+import { Badge } from "../ui/badge";
 import { EASE, cartStockMessage } from "./shared";
+
+const MAX_PREORDER_QTY = 99;
 
 function asLabel(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
@@ -36,8 +39,13 @@ export function CartLine({
     lineTotal: number;
     stock: number;
     available: boolean;
+    saleType?: "ready_stock" | "preorder";
+    preorderEndsAt?: string | null;
+    preorderNote?: string | null;
   };
 }) {
+  const isPreorder = item.saleType === "preorder";
+  const maxQty = isPreorder ? MAX_PREORDER_QTY : item.stock;
   const update = useUpdateItem(item.variantId);
   const remove = useRemoveItem();
   const queryClient = useQueryClient();
@@ -58,7 +66,7 @@ export function CartLine({
       refreshCart();
       push({
         kind: "success",
-        message: "Barang ini sudah tidak ada di keranjang.",
+        message: "Barang ini sudah tidak ada di keranjang",
       });
       return;
     }
@@ -69,7 +77,7 @@ export function CartLine({
       refreshCart();
       push({
         kind: "success",
-        message: "Barang ini sudah tidak ada di keranjang.",
+        message: "Barang ini sudah tidak ada di keranjang",
       });
       return;
     }
@@ -101,15 +109,34 @@ export function CartLine({
       <div className="flex flex-1 flex-col">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="font-display text-lg tracking-wide uppercase">
-              {item.productName}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-display text-lg tracking-wide uppercase">
+                {item.productName}
+              </p>
+              {isPreorder && (
+                <Badge className="rounded-none bg-volt text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                  Pre-Order
+                </Badge>
+              )}
+            </div>
             <p className="mt-0.5 text-xs font-bold tracking-[0.15em] text-muted-foreground uppercase">
               {variantLabel || item.sku}
             </p>
+            {isPreorder && asLabel(item.preorderEndsAt) && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Batas PO: {formatDateTime(asLabel(item.preorderEndsAt)!)}
+              </p>
+            )}
+            {isPreorder && asLabel(item.preorderNote) && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {asLabel(item.preorderNote)}
+              </p>
+            )}
             {!item.available && (
               <p className="mt-1 text-xs font-bold text-danger">
-                Stok tinggal {item.stock} — kurangi jumlah
+                {isPreorder
+                  ? "Periode pre-order sedang ditutup, hapus item ini dulu untuk checkout"
+                  : `Stok tinggal ${item.stock}, kurangi jumlahnya dulu ya`}
               </p>
             )}
           </div>
@@ -139,7 +166,9 @@ export function CartLine({
             <button
               type="button"
               aria-label="Tambah"
-              disabled={item.quantity >= item.stock || update.isPending}
+              disabled={
+                !item.available || item.quantity >= maxQty || update.isPending
+              }
               onClick={() =>
                 update.mutate(
                   { quantity: item.quantity + 1 },

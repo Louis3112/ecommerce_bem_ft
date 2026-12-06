@@ -98,6 +98,10 @@ export class CatalogAdminService {
       await this.assertCategoryExists(input.categoryId);
     }
 
+    const preorderStartsAt = parseOptionalDate(input.preorderStartsAt);
+    const preorderEndsAt = parseOptionalDate(input.preorderEndsAt);
+    assertValidPreorderWindow(preorderStartsAt, preorderEndsAt);
+
     const slug = await this.uniqueProductSlug(input.slug ?? input.name);
 
     try {
@@ -111,6 +115,10 @@ export class CatalogAdminService {
             basePrice: input.basePrice,
             categoryId: input.categoryId ?? null,
             status: input.status ?? 'draft',
+            saleType: input.saleType ?? 'ready_stock',
+            preorderStartsAt,
+            preorderEndsAt,
+            preorderNote: input.preorderNote?.trim() || null,
           })
           .returning({ id: products.id });
 
@@ -161,11 +169,21 @@ export class CatalogAdminService {
     id: string,
     input: UpdateProductDto,
   ): Promise<ProductDetailDto> {
-    await this.findProductOrFail(id);
+    const existing = await this.findProductOrFail(id);
 
     if (input.categoryId !== undefined && input.categoryId !== null) {
       await this.assertCategoryExists(input.categoryId);
     }
+
+    const nextStartsAt =
+      input.preorderStartsAt === undefined
+        ? existing.preorderStartsAt
+        : parseOptionalDate(input.preorderStartsAt);
+    const nextEndsAt =
+      input.preorderEndsAt === undefined
+        ? existing.preorderEndsAt
+        : parseOptionalDate(input.preorderEndsAt);
+    assertValidPreorderWindow(nextStartsAt, nextEndsAt);
 
     const slug =
       input.slug === undefined
@@ -188,6 +206,16 @@ export class CatalogAdminService {
             ? {}
             : { categoryId: input.categoryId }),
           ...(input.status === undefined ? {} : { status: input.status }),
+          ...(input.saleType === undefined ? {} : { saleType: input.saleType }),
+          ...(input.preorderStartsAt === undefined
+            ? {}
+            : { preorderStartsAt: nextStartsAt }),
+          ...(input.preorderEndsAt === undefined
+            ? {}
+            : { preorderEndsAt: nextEndsAt }),
+          ...(input.preorderNote === undefined
+            ? {}
+            : { preorderNote: input.preorderNote?.trim() || null }),
           updatedAt: new Date(),
         })
         .where(eq(products.id, id));
@@ -224,6 +252,16 @@ export class CatalogAdminService {
         ? existing.slug
         : await this.uniqueProductSlug(input.product.slug, id);
 
+    const nextStartsAt =
+      input.product?.preorderStartsAt === undefined
+        ? existing.preorderStartsAt
+        : parseOptionalDate(input.product.preorderStartsAt);
+    const nextEndsAt =
+      input.product?.preorderEndsAt === undefined
+        ? existing.preorderEndsAt
+        : parseOptionalDate(input.product.preorderEndsAt);
+    assertValidPreorderWindow(nextStartsAt, nextEndsAt);
+
     const removedImageKeys: string[] = [];
 
     try {
@@ -247,6 +285,18 @@ export class CatalogAdminService {
                 ? {}
                 : { categoryId: patch.categoryId }),
               ...(patch.status === undefined ? {} : { status: patch.status }),
+              ...(patch.saleType === undefined
+                ? {}
+                : { saleType: patch.saleType }),
+              ...(patch.preorderStartsAt === undefined
+                ? {}
+                : { preorderStartsAt: nextStartsAt }),
+              ...(patch.preorderEndsAt === undefined
+                ? {}
+                : { preorderEndsAt: nextEndsAt }),
+              ...(patch.preorderNote === undefined
+                ? {}
+                : { preorderNote: patch.preorderNote?.trim() || null }),
               updatedAt: now,
             })
             .where(eq(products.id, id));
@@ -767,9 +817,17 @@ export class CatalogAdminService {
     });
   }
 
-  private async findProductOrFail(id: string): Promise<{ slug: string }> {
+  private async findProductOrFail(id: string): Promise<{
+    slug: string;
+    preorderStartsAt: Date | null;
+    preorderEndsAt: Date | null;
+  }> {
     const [product] = await this.db
-      .select({ slug: products.slug })
+      .select({
+        slug: products.slug,
+        preorderStartsAt: products.preorderStartsAt,
+        preorderEndsAt: products.preorderEndsAt,
+      })
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
@@ -796,4 +854,26 @@ export class CatalogAdminService {
 
 function asConflictOrRethrow(error: unknown, message: string): unknown {
   return isUniqueViolation(error) ? ApiException.conflict(message) : error;
+}
+
+function parseOptionalDate(value: string | null | undefined): Date | null {
+  if (value === undefined || value === null || value.trim() === '') {
+    return null;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw ApiException.badRequest(`Invalid timestamp: "${value}"`);
+  }
+  return date;
+}
+
+function assertValidPreorderWindow(
+  startsAt: Date | null,
+  endsAt: Date | null,
+): void {
+  if (startsAt !== null && endsAt !== null && endsAt <= startsAt) {
+    throw ApiException.badRequest(
+      'Pre-order end date must be after start date',
+    );
+  }
 }

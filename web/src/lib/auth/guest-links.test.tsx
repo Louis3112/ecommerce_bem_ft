@@ -24,6 +24,8 @@ const product: ProductSummary = {
   name: "Kaos Uji",
   priceFrom: 65_000,
   inStock: true,
+  saleType: "ready_stock",
+  preorderOpen: false,
 };
 
 vi.mock("../session/store", () => ({ useSession }));

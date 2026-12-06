@@ -49,7 +49,7 @@ function RegisterPage() {
       },
       onError: (error) => {
         applyFormError(form, error, undefined, {
-          409: "Email ini sudah terdaftar. Coba masuk saja.",
+          409: "Email ini sudah terdaftar, langsung masuk aja ya",
         });
       },
     }),
@@ -64,7 +64,7 @@ function RegisterPage() {
         >
           Gabung
           <br />
-          <span className="text-outline-volt">Beli.</span>
+          <span className="text-outline-volt">Beli</span>
         </p>
         <p className="absolute bottom-8 left-8 text-xs font-bold tracking-[0.3em] text-muted-foreground uppercase">
           FT UNESA Store

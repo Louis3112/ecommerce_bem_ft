@@ -28,10 +28,10 @@ export const MANIFESTO: { word: string; volt?: boolean }[] = [
   { word: "terjangkau," },
   { word: "dipakai" },
   { word: "dengan" },
-  { word: "bangga.", volt: true },
+  { word: "bangga", volt: true },
 ];
 
-export const HEADLINE = ["Pakai", "Identitas", "Kampusmu."];
+export const HEADLINE = ["Pakai", "Identitas", "Kampusmu"];
 
 export function SplitChars({
   text,

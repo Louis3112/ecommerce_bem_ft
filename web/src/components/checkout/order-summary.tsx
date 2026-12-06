@@ -8,13 +8,12 @@ export interface OrderSummaryItem {
   productName: string;
   quantity: number;
   lineTotal: number;
+  saleType?: "ready_stock" | "preorder";
 }
 
 export function OrderSummary({
   items,
   subtotal,
-  shippingMethod,
-  shippingFee,
   total,
   isPending,
   submitDisabled,
@@ -22,8 +21,6 @@ export function OrderSummary({
 }: {
   items: OrderSummaryItem[];
   subtotal: number;
-  shippingMethod: string;
-  shippingFee: number;
   total: number;
   isPending: boolean;
   submitDisabled: boolean;
@@ -44,6 +41,11 @@ export function OrderSummary({
           <li key={item.variantId} className="flex justify-between gap-4">
             <span className="text-muted-foreground">
               {item.productName} × {item.quantity}
+              {item.saleType === "preorder" && (
+                <span className="ml-1.5 inline-block bg-volt px-1.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                  PO
+                </span>
+              )}
             </span>
             <span className="font-bold whitespace-nowrap">
               {formatIDR(item.lineTotal)}
@@ -57,10 +59,8 @@ export function OrderSummary({
           <span className="font-bold">{formatIDR(subtotal)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-muted-foreground">Ongkir</span>
-          <span className="font-bold">
-            {shippingMethod === "pickup" ? "Gratis" : formatIDR(shippingFee)}
-          </span>
+          <span className="text-muted-foreground">Pengambilan</span>
+          <span className="font-bold">Counter (Gratis)</span>
         </div>
         <div className="flex items-baseline justify-between border-t border-border pt-3">
           <span>Total</span>

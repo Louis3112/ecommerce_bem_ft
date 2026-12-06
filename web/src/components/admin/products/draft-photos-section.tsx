@@ -39,12 +39,12 @@ export function DraftPhotosSection({
     const staged: DraftPhoto[] = [];
     for (const file of selected) {
       if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
-        setPhotoError("Gunakan foto JPG, PNG, WebP, atau AVIF saja.");
+        setPhotoError("Pakai foto format JPG, PNG, WebP, atau AVIF aja ya");
         return;
       }
       if (file.size > MAX_PHOTO_BYTES) {
         setPhotoError(
-          `Ukuran ${file.name} melebihi 5 MB. Pilih foto yang lebih kecil.`,
+          `Ukuran ${file.name} lebih dari 5 MB, pilih foto yang lebih kecil ya`,
         );
         return;
       }
@@ -65,18 +65,18 @@ export function DraftPhotosSection({
     event.preventDefault();
     const url = urlText.trim();
     if (url === "") {
-      setPhotoError("Isi URL gambar dulu.");
+      setPhotoError("Isi URL gambar dulu ya");
       return;
     }
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      setPhotoError("URL-nya kelihatan tidak valid. Coba periksa lagi.");
+      setPhotoError("URL-nya kelihatan kurang tepat, coba cek lagi ya");
       return;
     }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      setPhotoError("URL harus diawali http:// atau https://.");
+      setPhotoError("URL harus diawali http:// atau https://");
       return;
     }
 
@@ -148,8 +148,8 @@ export function DraftPhotosSection({
         </div>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        JPG, PNG, WebP, atau AVIF sampai 5 MB. Susun urutan dengan ↑ ↓ — foto
-        baru diunggah saat klik Simpan.
+        Format JPG, PNG, WebP, atau AVIF maks 5 MB, atur urutan pakai ↑ ↓, dan
+        foto baru diunggah saat klik Simpan
       </p>
 
       {photoError && <p className="mt-2 text-sm text-danger">{photoError}</p>}
@@ -202,7 +202,7 @@ export function DraftPhotosSection({
 
       {photos.length === 0 ? (
         <p className="mt-3 border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Belum ada foto untuk produk ini.
+          Belum ada foto untuk produk ini
         </p>
       ) : (
         <ul className="mt-3 flex flex-col gap-2">

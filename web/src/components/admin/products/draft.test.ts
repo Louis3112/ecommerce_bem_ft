@@ -11,7 +11,13 @@ import {
   type DraftPhoto,
   type DraftVariant,
 } from "./draft";
-import type { ProductPhoto, Variant } from "./shared";
+import {
+  fromDatetimeLocal,
+  toDatetimeLocal,
+  validatePreorderWindow,
+  type ProductPhoto,
+  type Variant,
+} from "./shared";
 
 const SERVER_VARIANTS: Variant[] = [
   {
@@ -148,5 +154,25 @@ describe("admin product draft helpers", () => {
       ],
       deleteImageIds: ["img-1"],
     });
+  });
+
+  it("validates pre-order window boundaries and round-trips datetime-local values", () => {
+    expect(validatePreorderWindow("", "")).toBeNull();
+    expect(validatePreorderWindow("2026-12-01T08:00", "")).toBeNull();
+    expect(
+      validatePreorderWindow("2026-12-01T08:00", "2026-12-10T23:59"),
+    ).toBeNull();
+    expect(
+      validatePreorderWindow("2026-12-10T10:00", "2026-12-10T10:00"),
+    ).toContain("setelah");
+    expect(
+      validatePreorderWindow("2026-12-11T10:00", "2026-12-10T10:00"),
+    ).toContain("setelah");
+
+    const iso = fromDatetimeLocal("2026-12-05T14:30");
+    expect(iso).not.toBeNull();
+    expect(toDatetimeLocal(iso)).toBe("2026-12-05T14:30");
+    expect(fromDatetimeLocal("")).toBeNull();
+    expect(toDatetimeLocal(null)).toBe("");
   });
 });

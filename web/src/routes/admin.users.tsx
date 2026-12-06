@@ -49,7 +49,7 @@ function AdminUsers() {
             Pengguna
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {users.length} akun terdaftar. Atur peran dan status akun di sini.
+            {users.length} akun terdaftar, atur peran dan status akun di sini
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-4">
@@ -117,8 +117,8 @@ function AdminUsers() {
         onRetry={() => void refetch()}
         emptyMessage={
           searching
-            ? "Tidak ada yang cocok dengan pencarian."
-            : "Belum ada pengguna."
+            ? "Tidak ada pengguna yang cocok dengan pencarian"
+            : "Belum ada pengguna"
         }
         skeleton="table"
       >

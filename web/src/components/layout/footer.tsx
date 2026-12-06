@@ -13,7 +13,8 @@ function DropListForm() {
     if (!email.trim()) return;
     push({
       kind: "success",
-      message: "Alamat emailmu tercatat. Kami kabari kalau ada produk baru.",
+      message:
+        "Emailmu sudah tercatat, nanti kami kabari kalau ada produk baru",
     });
     setEmail("");
   }
@@ -87,14 +88,14 @@ export function Footer() {
               Info produk baru
             </p>
             <p className="mt-3 max-w-sm text-sm text-volt-foreground">
-              Daftarkan emailmu dan kami kabari saat ada merchandise baru atau
-              stok yang dibuka lagi.
+              Daftarkan emailmu biar langsung dapat kabar saat ada merch baru
+              atau stok dibuka lagi
             </p>
           </div>
           <div className="flex flex-col gap-2">
             <DropListForm />
             <p className="font-mono text-xs text-volt-foreground">
-              Tanpa spam. Berhenti berlangganan kapan saja.
+              Tanpa spam, bisa berhenti berlangganan kapan saja
             </p>
           </div>
         </div>
@@ -106,8 +107,7 @@ export function Footer() {
             FT UNESA <span className="text-volt">Store</span>
           </p>
           <p className="mt-3 max-w-xs text-sm text-muted-foreground">
-            Merchandise Fakultas Teknik, Universitas Negeri Surabaya. Dipesan
-            online, diambil di counter atau dikirim.
+            Merchandise resmi Fakultas Teknik Universitas Negeri Surabaya
           </p>
           <address className="mt-5 space-y-3 text-sm text-muted-foreground not-italic">
             <a
@@ -264,8 +264,8 @@ export function Footer() {
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
-            © {year} FT UNESA Store - dikelola oleh BEM Fakultas Teknik,
-            Universitas Negeri Surabaya.
+            © {year} FT UNESA Store, dikelola BEM Fakultas Teknik, Universitas
+            Negeri Surabaya
           </p>
           <a
             href="https://ft.unesa.ac.id"

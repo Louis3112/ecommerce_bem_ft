@@ -6,6 +6,7 @@ import {
   IsArray,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUrl,
@@ -16,12 +17,19 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PaginationQueryDto } from '@/shared/pagination/pagination.dto.js';
-import type { ProductStatus } from '@/platform/database/schema/products.js';
+import type {
+  ProductSaleType,
+  ProductStatus,
+} from '@/platform/database/schema/products.js';
 
 export const PRODUCT_STATUSES: ProductStatus[] = [
   'draft',
   'published',
   'archived',
+];
+export const PRODUCT_SALE_TYPES: ProductSaleType[] = [
+  'ready_stock',
+  'preorder',
 ];
 export const PRODUCT_SORTS = [
   'newest',
@@ -154,6 +162,39 @@ export class CreateProductDto {
   status?: ProductStatus;
 
   @ApiPropertyOptional({
+    enum: PRODUCT_SALE_TYPES,
+    default: 'ready_stock',
+    example: 'preorder',
+  })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01T00:00:00.000Z',
+    description: 'ISO-8601 timestamp when pre-order opens; omit for immediate',
+  })
+  @IsISO8601()
+  @IsOptional()
+  preorderStartsAt?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-20T23:59:59.000Z',
+    description: 'ISO-8601 timestamp when pre-order closes; omit for no cutoff',
+  })
+  @IsISO8601()
+  @IsOptional()
+  preorderEndsAt?: string;
+
+  @ApiPropertyOptional({
+    example: 'Estimasi produksi 14 hari kerja setelah PO ditutup',
+  })
+  @IsString()
+  @MaxLength(300)
+  @IsOptional()
+  preorderNote?: string;
+
+  @ApiPropertyOptional({
     type: () => [CreateVariantDto],
     description: 'A product without variants gets one default variant, stock 0',
   })
@@ -212,6 +253,39 @@ export class UpdateProductDto {
   @IsEnum(PRODUCT_STATUSES)
   @IsOptional()
   status?: ProductStatus;
+
+  @ApiPropertyOptional({ enum: PRODUCT_SALE_TYPES, example: 'preorder' })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01T00:00:00.000Z',
+    nullable: true,
+    description: 'Pass null to clear the pre-order start timestamp',
+  })
+  @IsISO8601()
+  @IsOptional()
+  preorderStartsAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-20T23:59:59.000Z',
+    nullable: true,
+    description: 'Pass null to clear the pre-order end timestamp',
+  })
+  @IsISO8601()
+  @IsOptional()
+  preorderEndsAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Estimasi produksi 14 hari kerja setelah PO ditutup',
+    nullable: true,
+    description: 'Pass null to clear the pre-order note',
+  })
+  @IsString()
+  @MaxLength(300)
+  @IsOptional()
+  preorderNote?: string | null;
 }
 
 export class UpdateVariantDto {
@@ -488,6 +562,30 @@ export class ProductSummaryDto {
   @ApiProperty({ example: true })
   inStock: boolean;
 
+  @ApiProperty({ enum: PRODUCT_SALE_TYPES, example: 'ready_stock' })
+  saleType: ProductSaleType;
+
+  @ApiProperty({ example: false })
+  preorderOpen: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-12-01T00:00:00.000Z',
+  })
+  preorderStartsAt: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-12-20T23:59:59.000Z',
+  })
+  preorderEndsAt: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'Estimasi produksi 14 hari kerja setelah PO ditutup',
+  })
+  preorderNote: string | null;
+
   @ApiPropertyOptional({ nullable: true, example: 'Apparel' })
   categoryName: string | null;
 
@@ -534,6 +632,30 @@ export class ProductDetailDto {
 
   @ApiProperty({ example: true })
   inStock: boolean;
+
+  @ApiProperty({ enum: PRODUCT_SALE_TYPES, example: 'ready_stock' })
+  saleType: ProductSaleType;
+
+  @ApiProperty({ example: false })
+  preorderOpen: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-12-01T00:00:00.000Z',
+  })
+  preorderStartsAt: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-12-20T23:59:59.000Z',
+  })
+  preorderEndsAt: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'Estimasi produksi 14 hari kerja setelah PO ditutup',
+  })
+  preorderNote: string | null;
 
   @ApiPropertyOptional({ nullable: true, example: 'Apparel' })
   categoryName: string | null;

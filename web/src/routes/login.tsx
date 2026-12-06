@@ -58,7 +58,7 @@ function LoginPage() {
       },
       onError: (error) => {
         applyFormError(form, error, undefined, {
-          401: "Email atau password salah. Coba lagi ya.",
+          401: "Email atau password salah, coba cek lagi ya",
         });
       },
     }),
@@ -73,7 +73,7 @@ function LoginPage() {
         >
           Masuk
           <br />
-          <span className="text-outline-volt">Lagi.</span>
+          <span className="text-outline-volt">Lagi</span>
         </p>
         <p className="absolute bottom-8 left-8 text-xs font-bold tracking-[0.3em] text-muted-foreground uppercase">
           FT UNESA Store

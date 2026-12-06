@@ -31,11 +31,11 @@ function VerifyEmailPage() {
         eyebrow="Akun"
         title="Tautan tidak valid"
         word="Tautan"
-        wordAccent="Tidak Valid."
+        wordAccent="Tidak Valid"
       >
         <p className="-mt-4 text-sm text-muted-foreground">
-          Tautan verifikasi ini tidak lengkap. Buka tautan dari email yang kami
-          kirim, atau minta tautan baru.
+          Tautan verifikasi ini belum lengkap, buka langsung dari email yang
+          kami kirim atau minta tautan baru
         </p>
         <p className="mt-6 text-sm text-muted-foreground">
           <Link
@@ -56,7 +56,7 @@ function VerifyEmailPage() {
         eyebrow="Akun"
         title="Memverifikasi"
         word="Tunggu"
-        wordAccent="Sebentar."
+        wordAccent="Sebentar"
       >
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <LoaderCircle className="size-5 animate-spin text-volt" />
@@ -72,20 +72,20 @@ function VerifyEmailPage() {
         eyebrow="Akun"
         title="Verifikasi gagal"
         word="Gagal"
-        wordAccent="Verifikasi."
+        wordAccent="Verifikasi"
       >
         <div className="border border-destructive bg-destructive p-5 text-destructive-foreground">
           <div className="flex items-center gap-3">
             <CircleX className="size-5 shrink-0" />
             <p className="text-sm font-bold">
               {friendlyError(verify.error, {
-                401: "Tautan ini sudah tidak berlaku atau sudah dipakai.",
+                401: "Tautan ini sudah kedaluwarsa atau pernah dipakai",
               })}
             </p>
           </div>
           <p className="mt-2 text-xs opacity-80">
-            Tautan verifikasi hanya berlaku sekali dan punya batas waktu. Masuk
-            lalu minta tautan verifikasi baru.
+            Tautan verifikasi cuma berlaku sekali dan ada batas waktunya, masuk
+            dulu lalu minta tautan baru ya
           </p>
         </div>
         <Link
@@ -105,12 +105,12 @@ function VerifyEmailPage() {
       eyebrow="Akun"
       title="Email terverifikasi"
       word="Email"
-      wordAccent="Aktif."
+      wordAccent="Aktif"
     >
       <div className="border border-border bg-card p-6 text-center">
         <CircleCheck className="mx-auto size-8 text-volt" strokeWidth={2} />
         <p className="mt-4 text-sm text-muted-foreground">
-          Emailmu sudah terverifikasi. Sekarang kamu bisa checkout pesananmu.
+          Emailmu sudah aktif, sekarang kamu langsung bisa checkout pesananmu
         </p>
       </div>
       <Link

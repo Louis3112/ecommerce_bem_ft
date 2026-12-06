@@ -24,7 +24,7 @@ function confirmPaymentMessage(err: unknown): string {
     const backend = err.message ?? "";
     if (backend.includes("cannot be paid again")) {
       return friendlyError(err, {
-        409: "Pesanan ini sudah dibayar. Muat ulang untuk lihat status terbaru.",
+        409: "Pesanan ini sudah dibayar, muat ulang buat lihat status terbaru",
       });
     }
     if (backend.includes("Stock ran out")) {
@@ -36,33 +36,33 @@ function confirmPaymentMessage(err: unknown): string {
       );
       if (variantGone) {
         return friendlyError(err, {
-          409: "Varian produk sudah dihapus. Batalkan pesanan ini.",
+          409: "Varian produk sudah dihapus, batalkan pesanan ini",
         });
       }
       if (skus.length > 0) {
         const list = skus.join(", ");
-        const full = `Stok kurang: ${list}. Tambah stok atau batalkan.`;
+        const full = `Stok kurang (${list}), tambah stok atau batalkan`;
         if (full.length <= 120) {
           return friendlyError(err, { 409: full });
         }
         let trimmed = list;
         while (
           trimmed.includes(",") &&
-          `Stok kurang: ${trimmed}. Tambah stok atau batalkan.`.length > 120
+          `Stok kurang (${trimmed}), tambah stok atau batalkan`.length > 120
         ) {
           trimmed = trimmed.slice(0, trimmed.lastIndexOf(","));
         }
         return friendlyError(err, {
-          409: `Stok kurang: ${trimmed}. Tambah stok atau batalkan.`,
+          409: `Stok kurang (${trimmed}), tambah stok atau batalkan`,
         });
       }
       return friendlyError(err, {
-        409: "Stok kurang. Tambah stok atau batalkan pesanan ini.",
+        409: "Stok kurang, tambah stok dulu atau batalkan pesanan ini",
       });
     }
     if (backend.includes("stopped waiting for payment")) {
       return friendlyError(err, {
-        409: "Pesanan sudah berubah. Muat ulang lalu coba lagi.",
+        409: "Status pesanan sudah berubah, muat ulang lalu coba lagi",
       });
     }
   }
@@ -73,12 +73,12 @@ function advanceStatusMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 409) {
     if (err.message.includes("cannot become")) {
       return friendlyError(err, {
-        409: "Urutan status tidak boleh loncat. Muat ulang untuk lanjut.",
+        409: "Urutan status tidak bisa loncat, muat ulang dulu ya",
       });
     }
     if (err.message.includes("changed while advancing")) {
       return friendlyError(err, {
-        409: "Pesanan berubah saat diproses. Muat ulang lalu coba lagi.",
+        409: "Pesanan berubah saat diproses, muat ulang lalu coba lagi",
       });
     }
   }
@@ -89,12 +89,12 @@ function cancelOrderMessage(err: unknown): string {
   if (err instanceof ApiError && err.status === 409) {
     if (err.message.includes("cannot be cancelled")) {
       return friendlyError(err, {
-        409: "Pesanan ini sudah selesai atau batal. Muat ulang dulu.",
+        409: "Pesanan ini sudah selesai atau batal, muat ulang dulu ya",
       });
     }
     if (err.message.includes("changed while cancelling")) {
       return friendlyError(err, {
-        409: "Pesanan berubah saat dibatalkan. Muat ulang lalu coba lagi.",
+        409: "Pesanan berubah saat dibatalkan, muat ulang lalu coba lagi",
       });
     }
   }
@@ -131,7 +131,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
       onSuccess: () =>
         push({
           kind: "success",
-          message: `Pembayaran ${order.orderNumber} dikonfirmasi.`,
+          message: `Pembayaran ${order.orderNumber} dikonfirmasi`,
         }),
       onError: (err) =>
         push({ kind: "error", message: confirmPaymentMessage(err) }),
@@ -147,8 +147,8 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
             kind: "success",
             message:
               next === "processing"
-                ? `Pesanan ${order.orderNumber} mulai diproses.`
-                : `Pesanan ${order.orderNumber} selesai.`,
+                ? `Pesanan ${order.orderNumber} mulai diproses`
+                : `Pesanan ${order.orderNumber} selesai`,
           }),
         onError: (err) =>
           push({ kind: "error", message: advanceStatusMessage(err) }),
@@ -159,7 +159,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
   const handleCancel = () => {
     const trimmed = reason.trim();
     if (trimmed.length === 0) {
-      push({ kind: "error", message: "Tulis dulu alasan pembatalannya." });
+      push({ kind: "error", message: "Tulis dulu alasan pembatalannya ya" });
       return;
     }
     cancel.mutate(
@@ -169,7 +169,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
           setReason("");
           push({
             kind: "success",
-            message: `Pesanan ${order.orderNumber} dibatalkan.`,
+            message: `Pesanan ${order.orderNumber} dibatalkan`,
           });
         },
         onError: (err) =>
@@ -185,7 +185,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
       error={detail.error}
       isEmpty={!data}
       onRetry={() => void detail.refetch()}
-      emptyMessage="Rincian pesanan tidak ketemu."
+      emptyMessage="Rincian pesanan tidak ketemu"
       skeleton="form"
     >
       {data ? (
@@ -203,6 +203,11 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                   <span className="text-muted-foreground">
                     {item.productName}
                     {variantLabel(item)} × {item.quantity}
+                    {item.saleType === "preorder" && (
+                      <span className="ml-1.5 inline-block bg-volt px-1.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                        Pre-Order
+                      </span>
+                    )}
                   </span>
                   <span className="font-bold whitespace-nowrap">
                     {formatIDR(item.lineTotal)}
@@ -234,10 +239,12 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                   </dd>
                 </div>
               )}
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Ongkir</dt>
-                <dd className="font-bold">{formatIDR(data.shippingFee)}</dd>
-              </div>
+              {data.shippingFee > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Ongkir</dt>
+                  <dd className="font-bold">{formatIDR(data.shippingFee)}</dd>
+                </div>
+              )}
               {data.gatewayFee > 0 && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-foreground">Biaya layanan</dt>
@@ -255,15 +262,8 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
 
           <div className="flex flex-col gap-1.5 text-sm">
             <p>
-              <span className="text-muted-foreground">Pengiriman: </span>
-              <span className="font-bold">
-                {data.shippingMethod === "pickup"
-                  ? "Ambil di counter"
-                  : "Diantar"}
-                {asLabel(data.deliveryZoneName)
-                  ? ` — ${asLabel(data.deliveryZoneName)}`
-                  : ""}
-              </span>
+              <span className="text-muted-foreground">Pengambilan: </span>
+              <span className="font-bold">Ambil di counter</span>
             </p>
             {asLabel(data.pickupCode) && (
               <p>

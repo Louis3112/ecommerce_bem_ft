@@ -45,12 +45,6 @@ export class StoreSettingsDto {
 
   @ApiProperty({
     example: true,
-    description: 'False hides the delivery option, checkout is pickup-only',
-  })
-  deliveryEnabled: boolean;
-
-  @ApiProperty({
-    example: true,
     description: 'False lets unverified emails check out',
   })
   requireEmailVerification: boolean;
@@ -156,14 +150,6 @@ export class UpdateStoreSettingsDto {
   @IsBoolean()
   @IsOptional()
   checkoutEnabled?: boolean;
-
-  @ApiPropertyOptional({
-    example: false,
-    description: 'Set false for pickup-only checkout',
-  })
-  @IsBoolean()
-  @IsOptional()
-  deliveryEnabled?: boolean;
 
   @ApiPropertyOptional({
     example: false,

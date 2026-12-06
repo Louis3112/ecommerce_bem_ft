@@ -10,11 +10,11 @@ export interface ReceiptSelection {
 
 export function validateReceiptFile(file: File): string | null {
   if (!ACCEPTED_TYPES.includes(file.type)) {
-    return "Use a JPEG, PNG, WebP, or AVIF image.";
+    return "Pakai foto format JPG, PNG, WebP, atau AVIF ya";
   }
 
   if (file.size > MAX_BYTES) {
-    return "Keep the file under 5 MB.";
+    return "Ukuran foto maksimal 5 MB ya";
   }
 
   return null;

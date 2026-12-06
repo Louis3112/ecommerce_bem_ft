@@ -26,10 +26,9 @@ const ROLE_LABEL: Record<ManagedUser["role"], string> = {
 };
 
 /** Super-admin accounts only change by hand in the database (D2). */
-const PROTECTED_HINT =
-  "Akun Super Admin hanya bisa diubah langsung di database.";
+const PROTECTED_HINT = "Akun Super Admin cuma bisa diubah langsung di database";
 
-const SUPER_ADMIN_ONLY_HINT = "Hanya Super Admin yang bisa melakukan ini.";
+const SUPER_ADMIN_ONLY_HINT = "Khusus Super Admin";
 
 function formatTanggal(value: string): string {
   const date = new Date(value);
@@ -39,7 +38,7 @@ function formatTanggal(value: string): string {
   return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(date);
 }
 
-const ACCOUNT_GONE = "Akun ini sudah tidak ada. Muat ulang daftarnya.";
+const ACCOUNT_GONE = "Akun ini sudah tidak ada, coba muat ulang daftarnya";
 
 function roleError(error: unknown): string {
   if (
@@ -48,11 +47,11 @@ function roleError(error: unknown): string {
     error.message.includes("You cannot change your own role")
   ) {
     return friendlyError(error, {
-      400: "Tidak bisa mengubah peran sendiri. Minta admin lain.",
+      400: "Tidak bisa ubah peran sendiri, minta bantuan admin lain ya",
     });
   }
   return friendlyError(error, {
-    400: "Perubahan peran gagal. Periksa lagi.",
+    400: "Gagal mengubah peran, coba cek lagi ya",
     404: ACCOUNT_GONE,
   });
 }
@@ -64,11 +63,11 @@ function disableError(error: unknown): string {
     error.message.includes("You cannot disable your own account")
   ) {
     return friendlyError(error, {
-      400: "Tidak bisa menonaktifkan akun sendiri. Minta admin lain.",
+      400: "Tidak bisa menonaktifkan akun sendiri, minta bantuan admin lain ya",
     });
   }
   return friendlyError(error, {
-    400: "Akun gagal dinonaktifkan. Periksa lagi.",
+    400: "Akun gagal dinonaktifkan, coba cek lagi ya",
     404: ACCOUNT_GONE,
   });
 }
@@ -79,10 +78,10 @@ function enableError(error: unknown): string {
     error.status === 400 &&
     error.message.includes("Your account is not disabled")
   ) {
-    return friendlyError(error, { 400: "Akun ini sudah aktif." });
+    return friendlyError(error, { 400: "Akun ini sudah aktif" });
   }
   return friendlyError(error, {
-    400: "Akun gagal diaktifkan. Periksa lagi.",
+    400: "Akun gagal diaktifkan, coba cek lagi ya",
     404: ACCOUNT_GONE,
   });
 }
@@ -94,11 +93,11 @@ function deleteUserError(error: unknown): string {
     error.message.includes("You cannot delete your own account")
   ) {
     return friendlyError(error, {
-      400: "Tidak bisa menghapus akun sendiri. Minta admin lain.",
+      400: "Tidak bisa hapus akun sendiri, minta bantuan admin lain ya",
     });
   }
   return friendlyError(error, {
-    400: "Akun gagal dihapus. Periksa lagi.",
+    400: "Akun gagal dihapus, coba cek lagi ya",
     404: ACCOUNT_GONE,
   });
 }
@@ -173,14 +172,14 @@ export function UserRow({ user }: { user: ManagedUser }) {
 
   const handleDelete = () => {
     const ok = window.confirm(
-      `Hapus permanen akun ${user.name}? Sesi dan keranjangnya ikut terhapus dan tidak bisa dikembalikan. Riwayat pesanan tetap tersimpan.`,
+      `Hapus permanen akun ${user.name}? Sesi dan keranjangnya ikut terhapus permanen, sementara riwayat pesanannya tetap aman`,
     );
     if (!ok) {
       return;
     }
     deleteUser.mutate(undefined, {
       onSuccess: () =>
-        push({ kind: "success", message: `Akun ${user.name} dihapus.` }),
+        push({ kind: "success", message: `Akun ${user.name} dihapus` }),
       onError: (err) => push({ kind: "error", message: deleteUserError(err) }),
     });
   };
@@ -189,7 +188,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
     const nextRole = isAdmin ? "customer" : "admin";
     if (isAdmin) {
       const ok = window.confirm(
-        `Turunkan ${user.name} menjadi pelanggan? Ia tidak bisa lagi membuka halaman pengelola.`,
+        `Turunkan ${user.name} jadi pelanggan? Nanti ia tidak bisa lagi buka halaman pengelola`,
       );
       if (!ok) {
         return;
@@ -201,7 +200,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
         onSuccess: () =>
           push({
             kind: "success",
-            message: `Peran ${user.name} diubah menjadi ${ROLE_LABEL[nextRole]}.`,
+            message: `Peran ${user.name} diubah jadi ${ROLE_LABEL[nextRole]}`,
           }),
         onError: (err) => push({ kind: "error", message: roleError(err) }),
       },
@@ -211,7 +210,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
   const handleToggleActive = () => {
     if (isActive) {
       const ok = window.confirm(
-        `Nonaktifkan akun ${user.name}? Ia tidak bisa masuk sampai diaktifkan lagi.`,
+        `Nonaktifkan akun ${user.name}? Akun ini tidak bisa masuk sampai diaktifkan lagi`,
       );
       if (!ok) {
         return;
@@ -220,7 +219,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
         onSuccess: () =>
           push({
             kind: "success",
-            message: `Akun ${user.name} dinonaktifkan.`,
+            message: `Akun ${user.name} dinonaktifkan`,
           }),
         onError: (err) => push({ kind: "error", message: disableError(err) }),
       });
@@ -230,7 +229,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
       onSuccess: () =>
         push({
           kind: "success",
-          message: `Akun ${user.name} diaktifkan kembali.`,
+          message: `Akun ${user.name} aktif kembali`,
         }),
       onError: (err) => push({ kind: "error", message: enableError(err) }),
     });
@@ -243,7 +242,7 @@ export function UserRow({ user }: { user: ManagedUser }) {
         onSuccess: () =>
           push({
             kind: "success",
-            message: `Kalau ${user.email} butuh verifikasi, tautannya lagi dikirim.`,
+            message: `Kalau ${user.email} butuh verifikasi, tautannya lagi kami kirim`,
           }),
         onError: (err) => push({ kind: "error", message: friendlyError(err) }),
       },
@@ -375,8 +374,8 @@ export function UserRow({ user }: { user: ManagedUser }) {
                     title={
                       lockedHint ??
                       (isActive
-                        ? "Nonaktifkan akun dulu sebelum menghapus."
-                        : "Hapus akun secara permanen.")
+                        ? "Nonaktifkan akun dulu sebelum dihapus"
+                        : "Hapus akun secara permanen")
                     }
                     onClick={() => {
                       setMenuOpen(false);

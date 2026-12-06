@@ -46,10 +46,22 @@ export function ProductPanel({
             FT
           </p>
         )}
-        {!product.inStock && (
-          <span className="absolute top-4 left-4 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
-            Habis
-          </span>
+        {product.saleType === "preorder" ? (
+          product.preorderOpen ? (
+            <span className="absolute top-4 left-4 bg-volt px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-volt-foreground uppercase">
+              Pre-Order
+            </span>
+          ) : (
+            <span className="absolute top-4 left-4 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+              PO Ditutup
+            </span>
+          )
+        ) : (
+          !product.inStock && (
+            <span className="absolute top-4 left-4 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+              Habis
+            </span>
+          )
         )}
         <span className="absolute right-4 bottom-4 inline-flex translate-y-full items-center gap-1.5 bg-volt px-4 py-2 text-xs font-bold tracking-widest text-volt-foreground uppercase transition-transform duration-300 group-hover:translate-y-0">
           Lihat

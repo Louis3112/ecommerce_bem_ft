@@ -7,8 +7,18 @@ import { cartItems } from '@/platform/database/schema/cart-items.js';
 import { carts } from '@/platform/database/schema/carts.js';
 import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
-import { products } from '@/platform/database/schema/products.js';
-import type { AddCartItemDto, CartDto, CartItemDto } from './dto/cart.dto.js';
+import {
+  isPreorderWindowOpen,
+  isVariantSellable,
+  products,
+  type ProductSaleType,
+} from '@/platform/database/schema/products.js';
+import {
+  MAX_LINE_QUANTITY,
+  type AddCartItemDto,
+  type CartDto,
+  type CartItemDto,
+} from './dto/cart.dto.js';
 
 interface VariantContext {
   variantId: string;
@@ -31,6 +41,7 @@ const EMPTY_CART = (): CartDto => ({
   subtotal: 0,
   itemCount: 0,
   hasUnavailableItems: false,
+  hasMixedSaleTypes: false,
 });
 
 @Injectable()
@@ -58,6 +69,11 @@ export class CartService {
         productName: products.name,
         productSlug: products.slug,
         basePrice: products.basePrice,
+        productStatus: products.status,
+        saleType: products.saleType,
+        preorderStartsAt: products.preorderStartsAt,
+        preorderEndsAt: products.preorderEndsAt,
+        preorderNote: products.preorderNote,
       })
       .from(cartItems)
       .innerJoin(productVariants, eq(productVariants.id, cartItems.variantId))
@@ -72,6 +88,7 @@ export class CartService {
     const images = await this.primaryImages(
       lines.map((line) => line.productId),
     );
+    const now = new Date();
 
     return buildCart(
       lines.map((line) => {
@@ -90,7 +107,12 @@ export class CartService {
           unitPrice,
           lineTotal: unitPrice * line.quantity,
           stock: line.stock,
-          available: line.stock >= line.quantity,
+          available:
+            line.productStatus === 'published' &&
+            isVariantSellable(line, line.stock, line.quantity, now),
+          saleType: line.saleType,
+          preorderEndsAt: line.preorderEndsAt?.toISOString() ?? null,
+          preorderNote: line.preorderNote,
         };
       }),
     );
@@ -123,6 +145,12 @@ export class CartService {
         .then((result) => result.rows);
 
       const quantity = (existing?.quantity ?? 0) + (input.quantity ?? 1);
+
+      if (quantity > MAX_LINE_QUANTITY) {
+        throw ApiException.conflict(
+          `Maximum ${MAX_LINE_QUANTITY} items per variant`,
+        );
+      }
 
       await this.assertStockIn(tx, input.variantId, quantity);
 
@@ -303,8 +331,18 @@ export class CartService {
     const locked = await tx.execute<{
       stock: number;
       product_name: string;
+      product_status: string;
+      sale_type: ProductSaleType;
+      preorder_starts_at: Date | null;
+      preorder_ends_at: Date | null;
     }>(sql`
-      select v.stock as stock, p.name as product_name
+      select
+        v.stock as stock,
+        p.name as product_name,
+        p.status as product_status,
+        p.sale_type as sale_type,
+        p.preorder_starts_at as preorder_starts_at,
+        p.preorder_ends_at as preorder_ends_at
       from product_variants v
       inner join products p on p.id = v.product_id
       where v.id = ${variantId}
@@ -315,6 +353,30 @@ export class CartService {
 
     if (!row) {
       throw ApiException.notFound(`No variant with the id ${variantId}`);
+    }
+
+    if (row.product_status !== 'published') {
+      throw ApiException.conflict('This product is not available');
+    }
+
+    if (row.sale_type === 'preorder') {
+      const startsAt = row.preorder_starts_at
+        ? new Date(row.preorder_starts_at)
+        : null;
+      const endsAt = row.preorder_ends_at
+        ? new Date(row.preorder_ends_at)
+        : null;
+      if (
+        !isPreorderWindowOpen({
+          preorderStartsAt: startsAt,
+          preorderEndsAt: endsAt,
+        })
+      ) {
+        throw ApiException.conflict(
+          `Pre-order for ${row.product_name} is not open`,
+        );
+      }
+      return;
     }
 
     if (quantity > row.stock) {
@@ -348,6 +410,7 @@ export class CartService {
 }
 
 function buildCart(items: CartItemDto[]): CartDto {
+  const saleTypes = new Set(items.map((item) => item.saleType));
   return {
     items,
     subtotal: items.reduce(
@@ -356,5 +419,6 @@ function buildCart(items: CartItemDto[]): CartDto {
     ),
     itemCount: items.reduce((total, item) => total + item.quantity, 0),
     hasUnavailableItems: items.some((item) => !item.available),
+    hasMixedSaleTypes: saleTypes.size > 1,
   };
 }

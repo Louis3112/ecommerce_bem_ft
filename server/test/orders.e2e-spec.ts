@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpStatus, Logger } from '@nestjs/common';
+import ExcelJS from 'exceljs';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import {
@@ -108,16 +109,6 @@ describe('Orders (e2e)', () => {
         : req.set('idempotency-key', idempotencyKey);
     };
 
-    const createZone = async (admin: string, fee = 15000) => {
-      const response = await request(server())
-        .post('/admin/delivery-zones')
-        .set('authorization', `Bearer ${admin}`)
-        .send({ name: 'Dalam kampus', fee })
-        .expect(HttpStatus.CREATED);
-
-      return response.body.data as { id: string; name: string; fee: number };
-    };
-
     const stockOf = async (variantId: string): Promise<number> => {
       const [row] = await testApp.db
         .select({ stock: productVariants.stock })
@@ -176,40 +167,19 @@ describe('Orders (e2e)', () => {
       expect(await stockOf(variantId)).toBe(5);
     });
 
-    it('adds the zone fee for delivery and snapshots the zone name', async () => {
+    it('rejects delivery checkout and exposes no delivery-zones routes', async () => {
       const { admin, auth } = await prepare();
-      const zone = await createZone(admin, 15000);
 
-      const response = await checkout(auth, {
-        shippingMethod: 'delivery',
-        deliveryZoneId: zone.id,
-        recipientName: 'Ayu Pratiwi',
-        recipientPhone: '081234567890',
-        address: 'Gedung A1, Jalan Ketintang, Surabaya',
-      }).expect(HttpStatus.CREATED);
-
-      expect(response.body.data).toMatchObject({
-        shippingMethod: 'delivery',
-        deliveryZoneName: 'Dalam kampus',
-        shippingFee: 15000,
-        subtotal: 298000,
-        total: 313000,
-      });
-    });
-
-    it('requires the delivery details when the method is delivery', async () => {
-      const { auth } = await prepare();
-
-      const response = await checkout(auth, {
-        shippingMethod: 'delivery',
-      }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
-      const fields = response.body.error.details.map(
-        (detail: { field: string }) => detail.field,
+      await checkout(auth, { shippingMethod: 'delivery' }).expect(
+        HttpStatus.UNPROCESSABLE_ENTITY,
       );
-
-      expect(fields).toEqual(
-        expect.arrayContaining(['deliveryZoneId', 'recipientName', 'address']),
-      );
+      await request(server())
+        .get('/delivery-zones')
+        .expect(HttpStatus.NOT_FOUND);
+      await request(server())
+        .get('/admin/delivery-zones')
+        .set('authorization', `Bearer ${admin}`)
+        .expect(HttpStatus.NOT_FOUND);
     });
 
     it('refuses checkout with an empty cart', async () => {
@@ -584,51 +554,6 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.FORBIDDEN);
     });
 
-    it('offers only active zones publicly and refuses an inactive one at checkout', async () => {
-      const { admin, auth } = await prepare();
-      const zone = await createZone(admin, 5000);
-      const adminAuth = `Bearer ${admin}`;
-
-      const publicZones = await request(server())
-        .get('/delivery-zones')
-        .expect(HttpStatus.OK);
-
-      expect(publicZones.body.data).toEqual([
-        expect.objectContaining({
-          name: 'Dalam kampus',
-          fee: 5000,
-          isActive: true,
-        }),
-      ]);
-
-      await request(server())
-        .patch(`/admin/delivery-zones/${zone.id}`)
-        .set('authorization', adminAuth)
-        .send({ isActive: false })
-        .expect(HttpStatus.OK);
-
-      expect(
-        (await request(server()).get('/delivery-zones')).body.data,
-      ).toEqual([]);
-
-      const refused = await checkout(auth, {
-        shippingMethod: 'delivery',
-        deliveryZoneId: zone.id,
-        recipientName: 'Ayu',
-        recipientPhone: '081234567890',
-        address: 'Jalan Ketintang',
-      }).expect(HttpStatus.BAD_REQUEST);
-
-      expect(refused.body.error.message).toBe(
-        'That delivery zone does not exist or is not active',
-      );
-
-      await request(server())
-        .delete(`/admin/delivery-zones/${zone.id}`)
-        .set('authorization', adminAuth)
-        .expect(HttpStatus.NO_CONTENT);
-    });
-
     it('mails the buyer when they cancel their own order', async () => {
       const send = vi
         .spyOn(MailService.prototype, 'send')
@@ -804,7 +729,6 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
-        deliveryEnabled: true,
         requireEmailVerification: true,
         manualEnabled: true,
         manualBankName: 'BCA',
@@ -827,7 +751,6 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
-        deliveryEnabled: true,
         requireEmailVerification: true,
         manualEnabled: true,
       });
@@ -1247,37 +1170,19 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     });
 
-    it('mints a pickup code at confirmation for pickup, not delivery', async () => {
+    it('mints a pickup code at confirmation and emails it to the buyer', async () => {
       const send = vi
         .spyOn(MailService.prototype, 'send')
         .mockResolvedValue(undefined);
-      const { admin, auth, variantId } = await prepare({
+      const { admin, auth } = await prepare({
         stock: 9,
         quantity: 2,
       });
       const adminAuth = `Bearer ${admin}`;
-      const zone = await createZone(admin, 15000);
 
       const pickup = (await checkout(auth).expect(HttpStatus.CREATED)).body
         .data;
       expect(pickup.pickupCode).toBeNull();
-
-      // Checkout empties the cart, so the delivery order needs a refill.
-      await request(server())
-        .post('/cart/items')
-        .set('authorization', auth)
-        .send({ variantId, quantity: 2 })
-        .expect(HttpStatus.OK);
-
-      const delivery = (
-        await checkout(auth, {
-          shippingMethod: 'delivery',
-          deliveryZoneId: zone.id,
-          recipientName: 'Ayu Pratiwi',
-          recipientPhone: '081234567890',
-          address: 'Gedung A1, Jalan Ketintang, Surabaya',
-        }).expect(HttpStatus.CREATED)
-      ).body.data;
 
       send.mockClear();
 
@@ -1298,15 +1203,6 @@ describe('Orders (e2e)', () => {
           call[0].subject.includes('dikonfirmasi'),
       )?.[0];
       expect(pickupMail?.text).toContain(confirmedPickup.pickupCode);
-
-      const confirmedDelivery = (
-        await request(server())
-          .post(`/admin/orders/${delivery.id}/confirm-payment`)
-          .set('authorization', adminAuth)
-          .expect(HttpStatus.OK)
-      ).body.data;
-
-      expect(confirmedDelivery.pickupCode).toBeNull();
 
       send.mockRestore();
     });
@@ -1650,6 +1546,38 @@ describe('Orders (e2e)', () => {
           pickupCode: confirmed.pickupCode,
         })
         .expect(HttpStatus.FORBIDDEN);
+    });
+
+    it('verifies a pickup code while the order is in processing status and normalizes lowercase order numbers', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      const confirmed = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      await request(server())
+        .patch(`/admin/orders/${order.id}/status`)
+        .set('authorization', adminAuth)
+        .send({ status: 'processing' })
+        .expect(HttpStatus.OK);
+
+      const completed = (
+        await request(server())
+          .post('/admin/orders/verify-pickup')
+          .set('authorization', adminAuth)
+          .send({
+            orderNumber: ` ${order.orderNumber.toLowerCase()} `,
+            pickupCode: ` ${confirmed.pickupCode.toLowerCase()} `,
+          })
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(completed.status).toBe('completed');
     });
 
     it('prunes orphaned receipt and product files on the sweep tick', async () => {
@@ -2098,6 +2026,260 @@ describe('Orders (e2e)', () => {
         .post(`/admin/orders/${order.id}/confirm-payment`)
         .set('authorization', adminAuth)
         .expect(HttpStatus.CONFLICT);
+    });
+
+    it('supports unlimited pre-order checkout at stock 0, enforces PO window, and rejects mixed carts', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const buyer = await signUp({ email: 'po-buyer@example.com' });
+      const auth = `Bearer ${buyer.tokens.accessToken}`;
+
+      const futureEnd = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+      const poCreated = await request(server())
+        .post('/admin/products')
+        .set('authorization', adminAuth)
+        .send({
+          name: 'Workshirt PO Batch 1',
+          basePrice: 125000,
+          status: 'published',
+          saleType: 'preorder',
+          preorderEndsAt: futureEnd,
+          preorderNote: 'Estimasi produksi 14 hari kerja',
+          variants: [{ size: 'L', color: 'Hitam', stock: 0 }],
+        })
+        .expect(HttpStatus.CREATED);
+
+      const poProduct = poCreated.body.data;
+      const poVariantId = poProduct.variants[0].id as string;
+      expect(poProduct).toMatchObject({
+        saleType: 'preorder',
+        preorderOpen: true,
+        inStock: true,
+        preorderNote: 'Estimasi produksi 14 hari kerja',
+      });
+      expect(poProduct.variants[0].available).toBe(true);
+
+      // Add qty 5 even though warehouse stock is 0.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: poVariantId, quantity: 5 })
+        .expect(HttpStatus.OK);
+
+      // Mixing a ready-stock item into the same cart is flagged and refused at checkout.
+      const readyCreated = await request(server())
+        .post('/admin/products')
+        .set('authorization', adminAuth)
+        .send({
+          name: 'Stiker Ready',
+          basePrice: 15000,
+          status: 'published',
+          variants: [{ size: 'One', color: 'Hijau', stock: 10 }],
+        })
+        .expect(HttpStatus.CREATED);
+      const readyVariantId = readyCreated.body.data.variants[0].id as string;
+
+      const mixedCart = await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: readyVariantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+      expect(mixedCart.body.data.hasMixedSaleTypes).toBe(true);
+
+      await checkout(auth).expect(HttpStatus.CONFLICT);
+
+      // Remove ready-stock item, then checkout & confirm payment without deducting stock.
+      await request(server())
+        .delete(`/cart/items/${readyVariantId}`)
+        .set('authorization', auth)
+        .expect(HttpStatus.NO_CONTENT);
+
+      const poOrder = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+      expect(poOrder.items[0].saleType).toBe('preorder');
+
+      const confirmed = (
+        await request(server())
+          .post(`/admin/orders/${poOrder.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+      expect(confirmed.status).toBe('paid');
+      expect(confirmed.pickupCode).toHaveLength(6);
+      expect(await stockOf(poVariantId)).toBe(0);
+
+      // Closing the pre-order window blocks new cart additions.
+      const pastEnd = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      await request(server())
+        .patch(`/admin/products/${poProduct.id}`)
+        .set('authorization', adminAuth)
+        .send({ preorderEndsAt: pastEnd })
+        .expect(HttpStatus.OK);
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: poVariantId, quantity: 1 })
+        .expect(HttpStatus.CONFLICT);
+    });
+
+    it('generates a reconciled 3-sheet Excel report filtered by period, status scope, and sale type', async () => {
+      const admin = await adminToken();
+      const adminAuth = `Bearer ${admin}`;
+      const buyer = await signUp({
+        email: 'report-buyer@example.com',
+        name: 'Pembeli Laporan',
+      });
+      const buyerAuth = `Bearer ${buyer.tokens.accessToken}`;
+
+      // Create a Ready Stock product with two price tiers (M = 100k, 3XL = 110k).
+      const readyProduct = (
+        await request(server())
+          .post('/admin/products')
+          .set('authorization', adminAuth)
+          .send({
+            name: 'Design Workshirt',
+            basePrice: 100000,
+            status: 'published',
+            saleType: 'ready_stock',
+            variants: [
+              { size: 'M', color: 'Hitam', stock: 20 },
+              { size: '3XL', color: 'Hitam', price: 110000, stock: 20 },
+            ],
+          })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      // Create a Pre-Order product at stock 0.
+      const poProduct = (
+        await request(server())
+          .post('/admin/products')
+          .set('authorization', adminAuth)
+          .send({
+            name: 'Jaket PO Angkatan',
+            basePrice: 150000,
+            status: 'published',
+            saleType: 'preorder',
+            variants: [{ size: 'L', color: 'Hijau', stock: 0 }],
+          })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+
+      // Order 1: Paid Ready Stock (2x M @100k + 1x 3XL @110k = 310k).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[0].id, quantity: 2 })
+        .expect(HttpStatus.OK);
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[1].id, quantity: 1 })
+        .expect(HttpStatus.OK);
+      const readyOrder = (await checkout(buyerAuth).expect(HttpStatus.CREATED))
+        .body.data;
+      await request(server())
+        .post(`/admin/orders/${readyOrder.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 2: Paid Pre-Order (3x L @150k = 450k).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: poProduct.variants[0].id, quantity: 3 })
+        .expect(HttpStatus.OK);
+      const poOrder = (await checkout(buyerAuth).expect(HttpStatus.CREATED))
+        .body.data;
+      await request(server())
+        .post(`/admin/orders/${poOrder.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 3: Unpaid pending_payment (must be excluded from default paid_all report).
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', buyerAuth)
+        .send({ variantId: readyProduct.variants[0].id, quantity: 4 })
+        .expect(HttpStatus.OK);
+      await checkout(buyerAuth).expect(HttpStatus.CREATED);
+
+      // Compute today's WIB date (YYYY-MM-DD).
+      const wibToday = new Date(Date.now() + 7 * 3_600_000)
+        .toISOString()
+        .slice(0, 10);
+
+      const binaryParser = (
+        res: request.Response,
+        cb: (err: Error | null, body: Buffer) => void,
+      ) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+        res.on('error', (err: Error) => cb(err, Buffer.alloc(0)));
+      };
+
+      const reportRes = await request(server())
+        .get(`/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}`)
+        .set('authorization', adminAuth)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(HttpStatus.OK);
+
+      expect(reportRes.headers['content-type']).toContain(
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      expect(reportRes.headers['content-disposition']).toContain(
+        `laporan-pemesanan-${wibToday}_sd_${wibToday}.xlsx`,
+      );
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(reportRes.body as unknown as ArrayBuffer);
+      expect(wb.worksheets.map((ws) => ws.name)).toEqual([
+        'Ringkasan Pemesanan',
+        'Rekap Varian',
+        'Detail Transaksi',
+      ]);
+
+      const summary = wb.getWorksheet('Ringkasan Pemesanan')!;
+      // Row 3: Design Workshirt (Standar) 2 pcs @100k, Row 4: Design Workshirt (3XL) 1 pc @110k, Row 5: Jaket PO 3 pcs @150k
+      // Row 6: Total Produk = 6 pcs, 760k (unpaid 4 pcs excluded!)
+      expect(summary.getCell('C6').value).toBe(6);
+      expect(summary.getCell('D6').value).toBe('');
+      expect(summary.getCell('E6').value).toBe(760_000);
+      // Row 8: Total Omzet = 760k (Ongkir row omitted when 0)
+      expect(summary.getCell('E8').value).toBe(760_000);
+
+      // Pre-Order only filter
+      const poOnlyRes = await request(server())
+        .get(
+          `/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}&saleType=preorder`,
+        )
+        .set('authorization', adminAuth)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(HttpStatus.OK);
+
+      const poWb = new ExcelJS.Workbook();
+      await poWb.xlsx.load(poOnlyRes.body as unknown as ArrayBuffer);
+      const poSummary = poWb.getWorksheet('Ringkasan Pemesanan')!;
+      expect(poSummary.getCell('A3').value).toBe('Jaket PO Angkatan');
+      expect(poSummary.getCell('B3').value).toBe('Pre-Order');
+      expect(poSummary.getCell('C4').value).toBe(3);
+      expect(poSummary.getCell('E4').value).toBe(450_000);
+
+      // Invalid range (start > end) returns 400, non-admin returns 403.
+      await request(server())
+        .get('/admin/orders/report?startDate=2026-12-31&endDate=2026-12-01')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.BAD_REQUEST);
+
+      await request(server())
+        .get(`/admin/orders/report?startDate=${wibToday}&endDate=${wibToday}`)
+        .set('authorization', buyerAuth)
+        .expect(HttpStatus.FORBIDDEN);
     });
   });
 });

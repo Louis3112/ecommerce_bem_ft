@@ -7,7 +7,7 @@ import { friendlyError } from "../../../lib/errors";
 
 function verifyPickupMessage(err: unknown): string {
   return friendlyError(err, {
-    404: "Nomor atau kode ambil salah, atau pesanan belum bisa diambil.",
+    404: "Nomor atau kode ambilnya salah, atau pesanan belum siap diambil",
   });
 }
 
@@ -23,7 +23,7 @@ export function PickupVerify() {
     if (number.length === 0 || code.length === 0) {
       push({
         kind: "error",
-        message: "Isi nomor pesanan dan kode ambilnya dulu.",
+        message: "Isi nomor pesanan dan kode ambilnya dulu ya",
       });
       return;
     }
@@ -35,7 +35,7 @@ export function PickupVerify() {
           setPickupCode("");
           push({
             kind: "success",
-            message: `Pengambilan ${number} tercatat. Pesanan selesai.`,
+            message: `Pengambilan ${number} tercatat, pesanan selesai`,
           });
         },
         onError: (err) =>
@@ -50,7 +50,7 @@ export function PickupVerify() {
         Verifikasi pengambilan
       </h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Cocokkan nomor pesanan dengan kode yang ditunjukkan pembeli di counter.
+        Cocokkan nomor pesanan dengan kode yang ditunjukkan pembeli di counter
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <div>

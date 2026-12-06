@@ -13,7 +13,6 @@ export const adminKeys = {
     ["admin", "products", params ?? {}] as const,
   product: (id: string) => ["admin", "products", id] as const,
   categories: ["admin", "categories"] as const,
-  zones: ["admin", "delivery-zones"] as const,
   vouchers: ["admin", "vouchers"] as const,
   settings: ["admin", "settings"] as const,
 };

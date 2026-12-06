@@ -73,6 +73,7 @@ describe('Cart (e2e)', () => {
         subtotal: 0,
         itemCount: 0,
         hasUnavailableItems: false,
+        hasMixedSaleTypes: false,
       });
     });
 
@@ -321,6 +322,7 @@ describe('Cart (e2e)', () => {
         subtotal: 0,
         itemCount: 0,
         hasUnavailableItems: false,
+        hasMixedSaleTypes: false,
       });
     });
 

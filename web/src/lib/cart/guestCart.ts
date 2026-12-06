@@ -114,7 +114,7 @@ export function useMergeGuestCart() {
 
       if (failed.length > 0) {
         throw new Error(
-          `${failed.length} item gagal dipindahkan ke keranjang akun.`,
+          `${failed.length} barang gagal dipindahkan ke keranjang akun`,
         );
       }
     },

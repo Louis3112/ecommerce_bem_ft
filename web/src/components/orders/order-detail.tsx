@@ -35,14 +35,14 @@ function receiptUploadMessage(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409) {
       return friendlyError(err, {
-        409: "Pesanan ini sudah berubah, bukti tak perlu lagi ya.",
+        409: "Status pesanan ini sudah berubah, jadi tidak perlu unggah bukti lagi ya",
       });
     }
     if (err.status === 400 || err.status === 413 || err.status === 415) {
       return friendlyError(err, {
-        400: "Pilih dulu foto bukti transfernya ya.",
-        413: "Fotonya kebesaran, maksimal 5MB ya.",
-        415: "Format foto harus JPG atau PNG ya.",
+        400: "Pilih dulu foto bukti transfernya ya",
+        413: "Ukuran fotonya kebesaran, maksimal 5 MB ya",
+        415: "Format foto harus JPG atau PNG ya",
       });
     }
   }
@@ -51,7 +51,7 @@ function receiptUploadMessage(err: unknown): string {
 
 function cancelOrderMessage(err: unknown): string {
   return friendlyError(err, {
-    409: "Pesanan ini sudah nggak bisa dibatalkan.",
+    409: "Pesanan ini sudah tidak bisa dibatalkan",
   });
 }
 
@@ -116,8 +116,7 @@ export function OrderDetail({ id }: { id: string }) {
   const pickupCode = asLabel(data.pickupCode);
   const pickupLocation = storeStatus?.pickupLocation || null;
   const pickupHours = storeStatus?.pickupHours || null;
-  const showPickupInfo =
-    data.shippingMethod === "pickup" && Boolean(pickupLocation || pickupHours);
+  const showPickupInfo = Boolean(pickupLocation || pickupHours);
   const receiptUrl = asLabel(data.receiptUrl);
   const isManual = data.paymentMethod === "manual";
 
@@ -136,6 +135,11 @@ export function OrderDetail({ id }: { id: string }) {
               <span className="text-muted-foreground">
                 {item.productName}
                 {variantLabel(item)} × {item.quantity}
+                {item.saleType === "preorder" && (
+                  <span className="ml-1.5 inline-block bg-volt px-1.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                    Pre-Order
+                  </span>
+                )}
               </span>
               <span className="font-bold whitespace-nowrap">
                 {formatIDR(item.lineTotal)}
@@ -162,8 +166,8 @@ export function OrderDetail({ id }: { id: string }) {
                 Bayar sekarang
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                Info pembayaran pesanan ini tidak tersedia. Hubungi toko untuk
-                lanjut bayar ya.
+                Info pembayaran untuk pesanan ini belum tersedia, hubungi
+                pengelola toko buat lanjut bayar ya
               </p>
             </div>
           )}
@@ -236,7 +240,8 @@ export function OrderDetail({ id }: { id: string }) {
               Instruksi pembayaran
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
-              Rekening toko belum tersedia. Hubungi toko untuk info transfer ya.
+              Rekening toko belum tersedia, hubungi pengelola toko buat detail
+              transfernya ya
             </p>
           </div>
         )}

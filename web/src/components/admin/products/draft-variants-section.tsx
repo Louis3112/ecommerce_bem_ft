@@ -3,20 +3,30 @@ import { formatRupiahInput } from "../../../lib/rupiah-input";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { LABEL, PANEL, SectionTitle, parseRupiah, parseStock } from "./shared";
+import {
+  LABEL,
+  PANEL,
+  SectionTitle,
+  parseRupiah,
+  parseStock,
+  type ProductSaleType,
+} from "./shared";
 import { swapItems, variantComboKey, type DraftVariant } from "./draft";
 
 export function DraftVariantsSection({
   variants,
   onChange,
   onDeleteExisting,
+  saleType = "ready_stock",
   disabled,
 }: {
   variants: readonly DraftVariant[];
   onChange: (next: DraftVariant[]) => void;
   onDeleteExisting?: (id: string) => void;
+  saleType?: ProductSaleType;
   disabled?: boolean;
 }) {
+  const isPreorder = saleType === "preorder";
   const [adding, setAdding] = useState(false);
   const [sku, setSku] = useState("");
   const [size, setSize] = useState("");
@@ -28,22 +38,22 @@ export function DraftVariantsSection({
 
   const addDraft = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const stock = parseStock(stockText);
+    const stock = isPreorder ? 0 : parseStock(stockText);
     if (stock === null) {
-      setAddError("Stok harus angka 0 atau lebih.");
+      setAddError("Stok harus berupa angka 0 atau lebih");
       return;
     }
     const priceValue = priceRaw === "" ? null : parseRupiah(priceRaw);
     if (priceRaw !== "" && priceValue === null) {
-      setAddError("Harga harus angka rupiah lebih dari 0, atau kosongkan.");
+      setAddError(
+        "Harga harus berupa angka rupiah lebih dari 0, atau kosongkan",
+      );
       return;
     }
 
     const nextKey = variantComboKey({ size, color, model });
     if (variants.some((item) => variantComboKey(item) === nextKey)) {
-      setAddError(
-        "Kombinasi ukuran, warna, dan model ini sudah ada di daftar.",
-      );
+      setAddError("Kombinasi ukuran, warna, dan model ini sudah ada di daftar");
       return;
     }
 
@@ -93,14 +103,16 @@ export function DraftVariantsSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Varian ({variants.length})</SectionTitle>
         <p className="text-xs text-muted-foreground">
-          Geser urutan dengan ↑ ↓ — tersimpan saat klik Simpan.
+          {isPreorder
+            ? "Mode Pre-Order: stok tidak membatasi pesanan, geser urutan pakai ↑ ↓"
+            : "Geser urutan pakai ↑ ↓, perubahan baru tersimpan saat klik Simpan"}
         </p>
       </div>
 
       {variants.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Belum ada varian. Tambahkan ukuran, warna, atau model di bawah (jika
-          kosong, sistem membuat satu varian standar).
+          Belum ada varian, tambahkan ukuran, warna, atau model di bawah (kalau
+          kosong, sistem otomatis bikin satu varian standar)
         </p>
       ) : (
         <ul className="mt-3 flex flex-col gap-2">
@@ -143,7 +155,11 @@ export function DraftVariantsSection({
                       .filter((part) => part !== null)
                       .join(" · ")}
                   </p>
-                  {available ? (
+                  {isPreorder ? (
+                    <Badge className="rounded-none bg-volt text-[10px] font-bold tracking-[0.15em] text-volt-foreground uppercase">
+                      Pre-Order
+                    </Badge>
+                  ) : available ? (
                     <Badge className="rounded-none text-[10px] font-bold tracking-[0.15em] uppercase">
                       Tersedia
                     </Badge>
@@ -180,27 +196,29 @@ export function DraftVariantsSection({
                       placeholder="Ikut harga dasar"
                     />
                   </div>
-                  <div className="w-24">
-                    <label
-                      className="mb-1 block text-[10px] font-bold tracking-[0.2em] text-muted-foreground uppercase"
-                      htmlFor={`stok-${item.clientId}`}
-                    >
-                      Stok
-                    </label>
-                    <Input
-                      id={`stok-${item.clientId}`}
-                      aria-label={`Stok ${label}`}
-                      className="h-9 min-w-0 rounded-none"
-                      inputMode="numeric"
-                      disabled={disabled}
-                      value={item.stockText}
-                      onChange={(event) =>
-                        updateRow(item.clientId, {
-                          stockText: event.target.value,
-                        })
-                      }
-                    />
-                  </div>
+                  {!isPreorder && (
+                    <div className="w-24">
+                      <label
+                        className="mb-1 block text-[10px] font-bold tracking-[0.2em] text-muted-foreground uppercase"
+                        htmlFor={`stok-${item.clientId}`}
+                      >
+                        Stok
+                      </label>
+                      <Input
+                        id={`stok-${item.clientId}`}
+                        aria-label={`Stok ${label}`}
+                        className="h-9 min-w-0 rounded-none"
+                        inputMode="numeric"
+                        disabled={disabled}
+                        value={item.stockText}
+                        onChange={(event) =>
+                          updateRow(item.clientId, {
+                            stockText: event.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
                   <div className="ml-auto flex items-center gap-1.5">
                     <button
                       type="button"
@@ -333,19 +351,21 @@ export function DraftVariantsSection({
                 placeholder="Ikut harga dasar"
               />
             </div>
-            <div>
-              <label className={LABEL} htmlFor="draft-var-stock">
-                Stok
-              </label>
-              <Input
-                id="draft-var-stock"
-                className="min-w-0 rounded-none"
-                inputMode="numeric"
-                value={stockText}
-                onChange={(event) => setStockText(event.target.value)}
-                placeholder="0"
-              />
-            </div>
+            {!isPreorder && (
+              <div>
+                <label className={LABEL} htmlFor="draft-var-stock">
+                  Stok
+                </label>
+                <Input
+                  id="draft-var-stock"
+                  className="min-w-0 rounded-none"
+                  inputMode="numeric"
+                  value={stockText}
+                  onChange={(event) => setStockText(event.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            )}
           </div>
           {addError && <p className="mt-2 text-sm text-danger">{addError}</p>}
           <Button

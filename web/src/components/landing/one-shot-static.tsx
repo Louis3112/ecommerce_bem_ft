@@ -37,8 +37,7 @@ export function OneShotStatic({
             ))}
           </h1>
           <p className="mt-8 max-w-md text-base text-muted-foreground sm:text-lg">
-            Kaos, hoodie, dan aksesoris resmi FT UNESA. Dipesan online, diambil
-            di counter atau diantar.
+            Kaos, hoodie, dan aksesoris resmi FT UNESA
           </p>
           <Link
             to="/katalog"
@@ -91,7 +90,7 @@ export function OneShotStatic({
 
       <section className="bg-volt px-4 py-24 text-center text-volt-foreground sm:px-6">
         <p className="font-display text-[clamp(2.5rem,8vw,6rem)] leading-none tracking-wide uppercase">
-          Stok terbatas. Siapa cepat, dia dapat.
+          Stok terbatas, siapa cepat dia dapat
         </p>
         <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
           <Link

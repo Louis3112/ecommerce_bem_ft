@@ -23,7 +23,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
           Area khusus pengelola
         </p>
         <p className="mt-3 text-sm text-muted-foreground">
-          Kamu perlu masuk dengan akun pengelola untuk membuka halaman ini.
+          Kamu perlu masuk pakai akun pengelola untuk buka halaman ini
         </p>
       </div>
     );

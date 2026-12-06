@@ -9,7 +9,7 @@ import { PageContainer } from "../components/ui/PageContainer";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { imageUrl } from "../lib/api/images";
-import { formatIDR } from "../lib/format";
+import { formatDateTime, formatIDR } from "../lib/format";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/katalog")({
@@ -70,8 +70,8 @@ function KatalogPage() {
             </h1>
           </div>
           <p className="max-w-xs text-sm text-ink">
-            Harga sudah termasuk semua biaya. Stok berkurang saat pembayaran
-            dikonfirmasi.
+            Harga sudah termasuk semua biaya, dan stok baru berkurang setelah
+            pembayaran dikonfirmasi
           </p>
         </motion.div>
 
@@ -165,7 +165,7 @@ function KatalogPage() {
           error={error}
           isEmpty={!data || data.length === 0}
           onRetry={() => void refetch()}
-          emptyMessage="Belum ada produk di kategori ini."
+          emptyMessage="Belum ada produk di kategori ini"
           skeleton="cards"
         >
           <ol className="mt-14 flex flex-col gap-20">
@@ -208,10 +208,22 @@ function KatalogPage() {
                           Foto menyusul
                         </div>
                       )}
-                      {!product.inStock && (
-                        <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
-                          Habis
-                        </span>
+                      {product.saleType === "preorder" ? (
+                        product.preorderOpen ? (
+                          <span className="absolute top-3 left-3 bg-volt px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-volt-foreground uppercase">
+                            Pre-Order
+                          </span>
+                        ) : (
+                          <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+                            PO Ditutup
+                          </span>
+                        )
+                      ) : (
+                        !product.inStock && (
+                          <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+                            Habis
+                          </span>
+                        )
                       )}
                       <span className="absolute right-0 bottom-0 inline-flex translate-y-full items-center gap-1.5 bg-volt px-4 py-2 text-xs font-bold tracking-widest text-volt-foreground uppercase transition-transform duration-300 group-hover:translate-y-0">
                         Lihat detail
@@ -231,8 +243,27 @@ function KatalogPage() {
                       <p className="mt-4 text-xl font-bold">
                         {formatIDR(product.priceFrom)}
                       </p>
-                      <div className="mt-5">
-                        {product.inStock ? (
+                      <div className="mt-5 flex flex-wrap items-center gap-2">
+                        {product.saleType === "preorder" ? (
+                          product.preorderOpen ? (
+                            <>
+                              <Badge className="bg-volt text-volt-foreground">
+                                Pre-Order
+                              </Badge>
+                              {typeof product.preorderEndsAt === "string" &&
+                                product.preorderEndsAt.length > 0 && (
+                                  <span className="text-xs font-medium text-ink">
+                                    Sampai{" "}
+                                    {formatDateTime(product.preorderEndsAt)}
+                                  </span>
+                                )}
+                            </>
+                          ) : (
+                            <Badge variant="destructive">
+                              Pre-Order ditutup
+                            </Badge>
+                          )
+                        ) : product.inStock ? (
                           <Badge>Stok tersedia</Badge>
                         ) : (
                           <Badge variant="destructive">Stok habis</Badge>

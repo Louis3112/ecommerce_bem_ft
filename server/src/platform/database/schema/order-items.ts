@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { orders } from './orders.js';
 import { productVariants } from './product-variants.js';
+import { productSaleType } from './products.js';
 
 export const orderItems = pgTable(
   'order_items',
@@ -27,6 +28,7 @@ export const orderItems = pgTable(
     size: varchar('size', { length: 16 }),
     color: varchar('color', { length: 32 }),
     model: varchar('model', { length: 32 }),
+    saleType: productSaleType('sale_type').notNull().default('ready_stock'),
     unitPrice: integer('unit_price').notNull(),
     quantity: integer('quantity').notNull(),
     lineTotal: integer('line_total').notNull(),

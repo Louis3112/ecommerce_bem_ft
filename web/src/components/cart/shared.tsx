@@ -8,21 +8,31 @@ export function cartStockMessage(err: unknown): string {
     const backend = err.message ?? "";
     if (backend.includes("This product is not available")) {
       return friendlyError(err, {
-        409: "Produk ini lagi tidak tersedia. Lihat yang lain ya.",
+        409: "Produk ini lagi tidak tersedia, coba lihat yang lain ya",
+      });
+    }
+    if (backend.includes("Pre-order for")) {
+      return friendlyError(err, {
+        409: "Periode pre-order produk ini lagi ditutup",
+      });
+    }
+    if (backend.includes("Maximum ")) {
+      return friendlyError(err, {
+        409: "Maksimal 99 item per varian",
       });
     }
     if (backend.includes("is out of stock")) {
       return friendlyError(err, {
-        409: "Stok produk ini lagi habis. Coba lagi nanti ya.",
+        409: "Stok produk ini lagi habis, cek lagi nanti ya",
       });
     }
     if (backend.includes("Only ") && backend.includes("left of")) {
       return friendlyError(err, {
-        409: "Sisa stok tidak cukup. Kurangi jumlahnya ya.",
+        409: "Sisa stoknya tidak cukup, kurangi jumlahnya dulu ya",
       });
     }
     return friendlyError(err, {
-      409: "Stok produk ini berubah. Coba lagi ya.",
+      409: "Stok produk ini baru berubah, coba lagi ya",
     });
   }
   return friendlyError(err);

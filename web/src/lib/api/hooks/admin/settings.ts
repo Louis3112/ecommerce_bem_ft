@@ -6,14 +6,11 @@ import { adminKeys, useAdminMutation } from "./shared";
 
 type CreateCategoryBody = PathBody<"/admin/categories", "post">;
 type UpdateCategoryBody = PathBody<"/admin/categories/{id}", "patch">;
-type CreateZoneBody = PathBody<"/admin/delivery-zones", "post">;
-type UpdateZoneBody = PathBody<"/admin/delivery-zones/{id}", "patch">;
 type CreateVoucherBody = PathBody<"/admin/vouchers", "post">;
 type UpdateVoucherBody = PathBody<"/admin/vouchers/{id}", "patch">;
 type SettingsBody = PathBody<"/admin/settings", "patch">;
 
 type Category = components["schemas"]["CategoryDto"];
-type DeliveryZone = components["schemas"]["DeliveryZoneDto"];
 type Voucher = components["schemas"]["VoucherDto"];
 type StoreSettings = components["schemas"]["StoreSettingsDto"];
 
@@ -43,41 +40,6 @@ export function useUpdateCategory(id: string) {
 export function useDeleteCategory(id: string) {
   return useAdminMutation(async () => {
     const { error } = await api.DELETE("/admin/categories/{id}", {
-      params: { path: { id } },
-    });
-    if (error) throw error;
-  });
-}
-
-export function useAdminZones(enabled: boolean) {
-  return useQuery({
-    queryKey: adminKeys.zones,
-    queryFn: () => unwrap<DeliveryZone[]>(api.GET("/admin/delivery-zones")),
-    enabled,
-    staleTime: 60_000,
-  });
-}
-
-export function useCreateZone() {
-  return useAdminMutation((body: CreateZoneBody) =>
-    unwrap(api.POST("/admin/delivery-zones", { body })),
-  );
-}
-
-export function useUpdateZone(id: string) {
-  return useAdminMutation((body: UpdateZoneBody) =>
-    unwrap(
-      api.PATCH("/admin/delivery-zones/{id}", {
-        params: { path: { id } },
-        body,
-      }),
-    ),
-  );
-}
-
-export function useDeleteZone(id: string) {
-  return useAdminMutation(async () => {
-    const { error } = await api.DELETE("/admin/delivery-zones/{id}", {
       params: { path: { id } },
     });
     if (error) throw error;

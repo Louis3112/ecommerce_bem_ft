@@ -1,19 +1,19 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  Equals,
   IsEnum,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
-  ValidateIf,
 } from 'class-validator';
 import { PaginationQueryDto } from '@/shared/pagination/pagination.dto.js';
 import type {
   OrderStatus,
   ShippingMethod,
 } from '@/platform/database/schema/orders.js';
+import type { ProductSaleType } from '@/platform/database/schema/products.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 
 export const ORDER_STATUSES: OrderStatus[] = [
@@ -28,12 +28,30 @@ export const SHIPPING_METHODS: ShippingMethod[] = ['pickup', 'delivery'];
 
 export const ADVANCEABLE_STATUSES: OrderStatus[] = ['processing', 'completed'];
 
-const PHONE_PATTERN = /^[0-9+\-\s()]{6,32}$/;
+export const PRODUCT_SALE_TYPES: ProductSaleType[] = [
+  'ready_stock',
+  'preorder',
+];
+
+export const ORDER_REPORT_SCOPES = [
+  'paid_all',
+  'completed',
+  'pending_payment',
+  'all',
+] as const;
+
+export type OrderReportScope = (typeof ORDER_REPORT_SCOPES)[number];
 
 export class CheckoutDto {
-  @ApiProperty({ enum: SHIPPING_METHODS, example: 'pickup' })
-  @IsEnum(SHIPPING_METHODS)
-  shippingMethod: ShippingMethod;
+  @ApiPropertyOptional({
+    enum: ['pickup'],
+    default: 'pickup',
+    example: 'pickup',
+    description: 'Store is pickup-only at the campus counter',
+  })
+  @Equals('pickup', { message: 'Only counter pickup is supported' })
+  @IsOptional()
+  shippingMethod?: 'pickup';
 
   @ApiPropertyOptional({
     example: 'manual',
@@ -52,48 +70,6 @@ export class CheckoutDto {
   @MaxLength(32)
   @IsOptional()
   voucherCode?: string;
-
-  /**
-   * ValidateIf rather than IsOptional: the delivery fields are required when the
-   * method is delivery and ignored when it is pickup, so the same DTO covers
-   * both without a conditional in the service.
-   */
-  @ApiPropertyOptional({
-    example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
-    description: 'Required for delivery, from GET /delivery-zones',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  deliveryZoneId?: string;
-
-  @ApiPropertyOptional({
-    example: 'Ayu Pratiwi',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  recipientName?: string;
-
-  @ApiPropertyOptional({
-    example: '081234567890',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @Matches(PHONE_PATTERN, { message: 'recipientPhone must be a phone number' })
-  recipientPhone?: string;
-
-  @ApiPropertyOptional({
-    example: 'Gedung A1 Fakultas Teknik, Jalan Ketintang, Surabaya',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1000)
-  address?: string;
 
   @ApiPropertyOptional({ example: 'Ambil setelah jam 14.00' })
   @IsString()
@@ -177,6 +153,85 @@ export class OrderExportQueryDto {
   })
   @IsOptional()
   month?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-11-01',
+    description: 'Inclusive start date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate must look like YYYY-MM-DD',
+  })
+  @IsOptional()
+  startDate?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31',
+    description: 'Inclusive end date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate must look like YYYY-MM-DD',
+  })
+  @IsOptional()
+  endDate?: string;
+
+  @ApiPropertyOptional({
+    enum: ORDER_REPORT_SCOPES,
+    description:
+      'Preset status scope (paid_all, completed, pending_payment, all); overrides status when provided',
+  })
+  @IsEnum(ORDER_REPORT_SCOPES)
+  @IsOptional()
+  scope?: OrderReportScope;
+
+  @ApiPropertyOptional({
+    enum: PRODUCT_SALE_TYPES,
+    description: 'Filter orders by sale type (ready_stock or preorder)',
+  })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
+}
+
+export class OrderReportQueryDto {
+  @ApiProperty({
+    example: '2026-11-01',
+    description: 'Inclusive start date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate must look like YYYY-MM-DD',
+  })
+  startDate: string;
+
+  @ApiProperty({
+    example: '2026-12-31',
+    description: 'Inclusive end date (YYYY-MM-DD, Asia/Jakarta)',
+  })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate must look like YYYY-MM-DD',
+  })
+  endDate: string;
+
+  @ApiPropertyOptional({
+    enum: ORDER_REPORT_SCOPES,
+    default: 'paid_all',
+    description:
+      'Order status scope: paid_all (default, realized revenue), completed, pending_payment, or all',
+  })
+  @IsEnum(ORDER_REPORT_SCOPES)
+  @IsOptional()
+  scope?: OrderReportScope = 'paid_all';
+
+  @ApiPropertyOptional({
+    enum: PRODUCT_SALE_TYPES,
+    description: 'Filter by ready_stock or preorder; omit to include both',
+  })
+  @IsEnum(PRODUCT_SALE_TYPES)
+  @IsOptional()
+  saleType?: ProductSaleType;
 }
 
 export class OrderItemDto {
@@ -197,6 +252,12 @@ export class OrderItemDto {
 
   @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
   model: string | null;
+
+  @ApiProperty({
+    enum: ['ready_stock', 'preorder'],
+    example: 'ready_stock',
+  })
+  saleType: ProductSaleType;
 
   @ApiProperty({ example: 149000 })
   unitPrice: number;
