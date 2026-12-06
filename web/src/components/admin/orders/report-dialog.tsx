@@ -91,6 +91,9 @@ export function OrderReportDialog({
   const initial = presetDateRange("this_month");
   const [startDate, setStartDate] = useState(initial.startDate);
   const [endDate, setEndDate] = useState(initial.endDate);
+  const [activePreset, setActivePreset] = useState<ReportPresetId | null>(
+    "this_month",
+  );
   const [scope, setScope] = useState<ReportScope>("paid_all");
   const [saleType, setSaleType] = useState<"all" | ReportSaleType>("all");
   const [formError, setFormError] = useState<string | null>(null);
@@ -103,6 +106,7 @@ export function OrderReportDialog({
     const next = presetDateRange(preset);
     setStartDate(next.startDate);
     setEndDate(next.endDate);
+    setActivePreset(preset);
     setFormError(null);
   };
 
@@ -167,17 +171,26 @@ export function OrderReportDialog({
         <div>
           <span className={LABEL}>Periode laporan</span>
           <div className="mb-3 flex flex-wrap gap-1.5">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                disabled={busy}
-                onClick={() => applyPreset(preset.id)}
-                className="border border-border px-2.5 py-1 text-[11px] font-bold tracking-[0.12em] text-muted-foreground uppercase transition-colors hover:border-volt hover:text-volt disabled:opacity-50"
-              >
-                {preset.label}
-              </button>
-            ))}
+            {PRESETS.map((preset) => {
+              const active = activePreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => applyPreset(preset.id)}
+                  className={cn(
+                    "border px-2.5 py-1 text-[11px] font-bold tracking-[0.12em] uppercase transition-colors disabled:opacity-50",
+                    active
+                      ? "border-volt bg-volt text-volt-foreground"
+                      : "border-border text-muted-foreground hover:border-volt hover:text-volt",
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -191,6 +204,7 @@ export function OrderReportDialog({
                 value={startDate}
                 onChange={(event) => {
                   setStartDate(event.target.value);
+                  setActivePreset(null);
                   setFormError(null);
                 }}
                 className="rounded-none scheme-dark"
@@ -207,6 +221,7 @@ export function OrderReportDialog({
                 value={endDate}
                 onChange={(event) => {
                   setEndDate(event.target.value);
+                  setActivePreset(null);
                   setFormError(null);
                 }}
                 className="rounded-none scheme-dark"
