@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Maximize2 } from "lucide-react";
+import { CheckCircle2, Clock, Maximize2, Send, Upload } from "lucide-react";
 import {
   useOrder,
   useStoreStatus,
@@ -12,7 +12,8 @@ import { imageUrl } from "../../lib/api/images";
 import { friendlyError } from "../../lib/errors";
 import { Button } from "../ui/button";
 import { ImageLightbox } from "../ui/ImageLightbox";
-import { formatIDR } from "../../lib/format";
+import { useToasts } from "../ui/Toasts";
+import { formatDateTime, formatIDR } from "../../lib/format";
 import { PaymentAction, asLabel } from "./payment-action";
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -40,9 +41,9 @@ function receiptUploadMessage(err: unknown): string {
     }
     if (err.status === 400 || err.status === 413 || err.status === 415) {
       return friendlyError(err, {
-        400: "Pilih dulu foto bukti transfernya ya",
+        400: "Pilih dulu foto bukti pembayarannya ya",
         413: "Ukuran fotonya kebesaran, maksimal 5 MB ya",
-        415: "Format foto harus JPG atau PNG ya",
+        415: "Format foto harus JPG, PNG, WebP, atau AVIF ya",
       });
     }
   }
@@ -58,10 +59,42 @@ function cancelOrderMessage(err: unknown): string {
 export function OrderDetail({ id }: { id: string }) {
   const { data, isLoading, isError, error, refetch } = useOrder(id);
   const { data: storeStatus } = useStoreStatus();
+  const { push } = useToasts();
   const upload = useUploadReceipt(id);
   const cancel = useCancelOrder(id);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pendingUrlRef = useRef<string | null>(null);
+  const [pendingReceipt, setPendingReceipt] = useState<{
+    file: File;
+    url: string;
+  } | null>(null);
   const [qrisOpen, setQrisOpen] = useState(false);
+
+  const replacePending = (nextFile: File | null) => {
+    if (pendingUrlRef.current) {
+      URL.revokeObjectURL(pendingUrlRef.current);
+      pendingUrlRef.current = null;
+    }
+    if (nextFile) {
+      const nextUrl = URL.createObjectURL(nextFile);
+      pendingUrlRef.current = nextUrl;
+      setPendingReceipt({ file: nextFile, url: nextUrl });
+    } else {
+      setPendingReceipt(null);
+    }
+    if (fileRef.current) {
+      fileRef.current.value = "";
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pendingUrlRef.current) {
+        URL.revokeObjectURL(pendingUrlRef.current);
+        pendingUrlRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -118,7 +151,26 @@ export function OrderDetail({ id }: { id: string }) {
   const pickupHours = storeStatus?.pickupHours || null;
   const showPickupInfo = Boolean(pickupLocation || pickupHours);
   const receiptUrl = asLabel(data.receiptUrl);
+  const receiptUploadedAt = asLabel(data.receiptUploadedAt);
+  const paidAt = asLabel(data.paidAt);
   const isManual = data.paymentMethod === "manual";
+  const isPaidConfirmed =
+    data.status === "paid" ||
+    data.status === "processing" ||
+    data.status === "completed";
+
+  const handleSubmitReceipt = () => {
+    if (!pendingReceipt) return;
+    upload.mutate(pendingReceipt.file, {
+      onSuccess: () => {
+        replacePending(null);
+        push({
+          kind: "success",
+          message: "Bukti pembayaran terkirim, menunggu verifikasi admin",
+        });
+      },
+    });
+  };
 
   return (
     <motion.div
@@ -247,24 +299,103 @@ export function OrderDetail({ id }: { id: string }) {
         )}
 
         {isManual && data.status === "pending_payment" && (
-          <div>
+          <div className="border border-border bg-card p-4">
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/avif"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) {
-                  upload.mutate(file);
+                  upload.reset();
+                  replacePending(file);
                 }
               }}
             />
-            {receiptUrl ? (
-              <div className="border border-border bg-card p-4">
-                <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
-                  Bukti transfer
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
+                Bukti pembayaran
+              </p>
+              {pendingReceipt ? (
+                <span className="border border-volt/60 bg-volt/10 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt uppercase">
+                  Belum dikirim
+                </span>
+              ) : receiptUrl ? (
+                <span className="inline-flex items-center gap-1.5 border border-volt bg-volt/15 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-volt uppercase">
+                  <Clock className="size-3" strokeWidth={2.5} aria-hidden />
+                  Menunggu verifikasi admin
+                </span>
+              ) : (
+                <span className="border border-border px-2.5 py-0.5 text-[10px] font-bold tracking-[0.15em] text-muted-foreground uppercase">
+                  Belum diunggah
+                </span>
+              )}
+            </div>
+
+            {pendingReceipt ? (
+              <div className="mt-3">
+                <div className="w-fit border border-volt/60">
+                  <img
+                    src={pendingReceipt.url}
+                    alt="Pratinjau bukti pembayaran"
+                    className="max-h-48 w-auto object-contain"
+                  />
+                </div>
+                <p className="mt-2 truncate text-xs text-muted-foreground">
+                  {pendingReceipt.file.name}
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Pastikan foto bukti pembayaran sudah jelas, lalu tekan Kirim
+                  bukti pembayaran
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={upload.isPending}
+                    onClick={handleSubmitReceipt}
+                    className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
+                  >
+                    <Send className="size-3.5" strokeWidth={2.5} aria-hidden />
+                    {upload.isPending ? "Mengirim…" : "Kirim bukti pembayaran"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={upload.isPending}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    Pilih ulang
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={upload.isPending}
+                    onClick={() => {
+                      upload.reset();
+                      replacePending(null);
+                    }}
+                  >
+                    Batal
+                  </Button>
+                </div>
+              </div>
+            ) : receiptUrl ? (
+              <div className="mt-3">
+                <div className="border border-volt/40 bg-volt/10 p-3 text-xs">
+                  <p className="font-bold text-foreground">
+                    Bukti pembayaran sudah terkirim ke admin
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {receiptUploadedAt
+                      ? `Dikirim pada ${formatDateTime(receiptUploadedAt)}, status pesanan akan berubah menjadi Sudah dibayar begitu admin mengonfirmasi`
+                      : "Status pesanan akan berubah menjadi Sudah dibayar begitu admin mengonfirmasi"}
+                  </p>
+                </div>
                 <a
                   href={receiptUrl}
                   target="_blank"
@@ -273,39 +404,59 @@ export function OrderDetail({ id }: { id: string }) {
                 >
                   <img
                     src={receiptUrl}
-                    alt="Bukti transfer"
+                    alt="Bukti pembayaran"
                     className="max-h-48 w-auto object-contain"
                   />
                 </a>
                 <Button
+                  type="button"
                   className="mt-4"
                   size="sm"
                   variant="outline"
                   disabled={upload.isPending}
                   onClick={() => fileRef.current?.click()}
                 >
-                  {upload.isPending ? "Mengunggah…" : "Ganti bukti transfer"}
+                  Ganti bukti pembayaran
                 </Button>
-                {upload.isError && (
-                  <p className="mt-2 text-sm text-danger">
-                    {receiptUploadMessage(upload.error)}
-                  </p>
-                )}
               </div>
             ) : (
-              <Button
-                size="sm"
-                disabled={upload.isPending}
-                onClick={() => fileRef.current?.click()}
-              >
-                {upload.isPending ? "Mengunggah…" : "Unggah bukti transfer"}
-              </Button>
+              <div className="mt-3">
+                <p className="text-sm text-muted-foreground">
+                  Pilih foto bukti transfer atau QRIS, lalu tekan tombol kirim
+                  agar admin bisa memverifikasi pembayaranmu
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-4"
+                  disabled={upload.isPending}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Upload className="size-3.5" strokeWidth={2.5} aria-hidden />
+                  Pilih bukti pembayaran
+                </Button>
+              </div>
             )}
-            {upload.isError && !receiptUrl && (
-              <p className="mt-2 text-sm text-danger">
+
+            {upload.isError && (
+              <p className="mt-3 text-sm text-danger">
                 {receiptUploadMessage(upload.error)}
               </p>
             )}
+          </div>
+        )}
+
+        {isManual && isPaidConfirmed && (
+          <div className="border border-volt/50 bg-volt/10 p-4">
+            <p className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.2em] text-volt uppercase">
+              <CheckCircle2 className="size-4" strokeWidth={2.5} aria-hidden />
+              Pembayaran diterima admin
+            </p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {paidAt
+                ? `Pembayaranmu sudah dikonfirmasi admin pada ${formatDateTime(paidAt)}`
+                : "Pembayaranmu sudah dikonfirmasi oleh admin"}
+            </p>
           </div>
         )}
 

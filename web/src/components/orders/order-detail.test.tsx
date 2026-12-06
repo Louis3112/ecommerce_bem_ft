@@ -6,7 +6,12 @@ import { useOrder } from "../../lib/api/hooks";
 vi.mock("../../lib/api/hooks", () => ({
   useOrder: vi.fn(),
   useStoreStatus: () => ({ data: null }),
-  useUploadReceipt: () => ({ mutate: vi.fn(), isPending: false }),
+  useUploadReceipt: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+  }),
   useCancelOrder: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -41,6 +46,8 @@ const BASE_ORDER = {
   paymentAction: null,
   pickupCode: null,
   receiptUrl: null,
+  receiptUploadedAt: null,
+  paidAt: null,
 };
 
 afterEach(() => vi.restoreAllMocks());
@@ -129,5 +136,67 @@ describe("OrderDetail payment instructions", () => {
     const markup = renderToStaticMarkup(<OrderDetail id="order-1" />);
     expect(markup).toContain("Rekening toko belum tersedia");
     expect(markup).not.toContain("Scan QRIS");
+  });
+
+  it("shows the receipt picker prompt when no receipt has been uploaded yet", () => {
+    vi.mocked(useOrder).mockReturnValue({
+      data: {
+        ...BASE_ORDER,
+        paymentInstructions: null,
+        receiptUrl: null,
+        receiptUploadedAt: null,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const markup = renderToStaticMarkup(<OrderDetail id="order-1" />);
+    expect(markup).toContain("Belum diunggah");
+    expect(markup).toContain("Pilih bukti pembayaran");
+    expect(markup).not.toContain("Menunggu verifikasi admin");
+  });
+
+  it("shows waiting-for-admin verification status once a receipt is uploaded", () => {
+    vi.mocked(useOrder).mockReturnValue({
+      data: {
+        ...BASE_ORDER,
+        paymentInstructions: null,
+        receiptUrl: "http://localhost:3000/uploads/receipts/bukti.png",
+        receiptUploadedAt: "2026-12-06T10:00:00.000Z",
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const markup = renderToStaticMarkup(<OrderDetail id="order-1" />);
+    expect(markup).toContain("Menunggu verifikasi admin");
+    expect(markup).toContain("Bukti pembayaran sudah terkirim ke admin");
+    expect(markup).toContain("Ganti bukti pembayaran");
+  });
+
+  it("shows admin confirmation banner once payment is confirmed", () => {
+    vi.mocked(useOrder).mockReturnValue({
+      data: {
+        ...BASE_ORDER,
+        status: "paid",
+        paymentInstructions: null,
+        receiptUrl: "http://localhost:3000/uploads/receipts/bukti.png",
+        paidAt: "2026-12-06T10:30:00.000Z",
+        pickupCode: "A3F9K2",
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const markup = renderToStaticMarkup(<OrderDetail id="order-1" />);
+    expect(markup).toContain("Pembayaran diterima admin");
+    expect(markup).toContain("A3F9K2");
+    expect(markup).not.toContain("Ganti bukti pembayaran");
   });
 });
