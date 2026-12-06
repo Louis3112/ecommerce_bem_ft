@@ -746,7 +746,7 @@ function buildDetailSheet(
 
 @Injectable()
 export class OrderReportService {
-  constructor(@Inject(DATABASE) private readonly db: Database) { }
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async generateXlsx(
     query: OrderReportQueryDto,
