@@ -1653,6 +1653,38 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.FORBIDDEN);
     });
 
+    it('verifies a pickup code while the order is in processing status and normalizes lowercase order numbers', async () => {
+      const { admin, auth } = await prepare();
+      const adminAuth = `Bearer ${admin}`;
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+
+      const confirmed = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      await request(server())
+        .patch(`/admin/orders/${order.id}/status`)
+        .set('authorization', adminAuth)
+        .send({ status: 'processing' })
+        .expect(HttpStatus.OK);
+
+      const completed = (
+        await request(server())
+          .post('/admin/orders/verify-pickup')
+          .set('authorization', adminAuth)
+          .send({
+            orderNumber: ` ${order.orderNumber.toLowerCase()} `,
+            pickupCode: ` ${confirmed.pickupCode.toLowerCase()} `,
+          })
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(completed.status).toBe('completed');
+    });
+
     it('prunes orphaned receipt and product files on the sweep tick', async () => {
       const { auth } = await prepare();
       const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;

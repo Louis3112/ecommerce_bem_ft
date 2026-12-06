@@ -477,44 +477,41 @@ export class OrdersAdminService {
 
   /**
    * Verifies the code the buyer shows at the counter and completes the order
-   * in one step. Case-insensitive with whitespace trimmed, because the code
-   * is read off a phone screen and retyped by hand.
+   * atomically in one step. Accepts both `paid` and `processing` pickup orders
+   * with case-insensitive, trimmed inputs because counter staff retype them off
+   * a phone screen.
    */
   async verifyPickup(
     orderNumber: string,
     pickupCode: string,
   ): Promise<OrderDto> {
+    const normalizedNumber = orderNumber.trim().toUpperCase();
     const code = pickupCode.trim().toUpperCase();
 
-    const [order] = await this.db
-      .select({ id: orders.id })
-      .from(orders)
+    const [updated] = await this.db
+      .update(orders)
+      .set({ status: 'completed', updatedAt: new Date() })
       .where(
         and(
-          eq(orders.orderNumber, orderNumber.trim()),
+          eq(orders.orderNumber, normalizedNumber),
           eq(orders.pickupCode, code),
-          eq(orders.status, 'paid'),
+          inArray(orders.status, ['paid', 'processing']),
           eq(orders.shippingMethod, 'pickup'),
         ),
       )
-      .limit(1);
+      .returning({ id: orders.id });
 
-    if (!order) {
+    if (!updated) {
       throw ApiException.notFound(
-        'No paid pickup order matches that number and code',
+        'No paid or processing pickup order matches that number and code',
       );
     }
 
-    await this.db
-      .update(orders)
-      .set({ status: 'completed', updatedAt: new Date() })
-      .where(and(eq(orders.id, order.id), eq(orders.status, 'paid')));
-
-    const completed = await this.get(order.id);
+    const completed = await this.get(updated.id);
     await notifySafely(
       this.logger,
       () => this.notifications.statusChanged(completed),
-      `Pickup mail for ${order.id}`,
+      `Pickup mail for ${updated.id}`,
     );
 
     this.logger.log(`Verified pickup ${completed.orderNumber}`);

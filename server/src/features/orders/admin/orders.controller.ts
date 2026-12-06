@@ -133,7 +133,7 @@ export class AdminOrdersController {
   @ApiOperation({
     summary: 'Verify a pickup code and complete the order',
     description:
-      'The other half of the pickup code: the counter checks the code the buyer shows against the order number. Matching both completes a paid pickup order in one step. Anything else answers the same 404, so the endpoint cannot probe for order numbers or codes.',
+      'The other half of the pickup code: the counter checks the code the buyer shows against the order number. Matching both atomically completes a paid or processing pickup order in one step. Anything else answers the same 404, so the endpoint cannot probe for order numbers or codes.',
   })
   @ApiDataResponse(OrderDto, {
     description: 'Pickup verified, order completed',
