@@ -35,7 +35,7 @@ const SCOPE_OPTIONS: {
     {
       value: "completed",
       label: "Pesanan yang selesai",
-      hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
+      hint: "Semua pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
     },
     {
       value: "paid_all",
