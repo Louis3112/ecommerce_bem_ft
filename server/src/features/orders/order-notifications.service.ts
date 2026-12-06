@@ -144,13 +144,18 @@ export class OrderNotificationsService {
   }
 
   /**
-   * Tells the buyer their order is gone. Cancelling never touches stock, so
-   * there is no release line to walk back.
+   * Tells the buyer their order was cancelled and clarifies refund follow-up
+   * when payment had already been confirmed.
    */
   async cancelled(order: OrderDto): Promise<void> {
     if (order.buyerEmail === null) {
       return;
     }
+
+    const refundNote =
+      order.paidAt !== null
+        ? 'Karena pembayaran pesanan ini sudah dikonfirmasi, tim toko akan menghubungi kamu untuk proses pengembalian dana.'
+        : 'Kalau kamu sudah transfer, uangmu akan dikembalikan oleh toko.';
 
     await this.mail.send({
       to: order.buyerEmail,
@@ -161,7 +166,7 @@ export class OrderNotificationsService {
           ? []
           : ['', `Alasan: ${order.cancelledReason}`]),
         '',
-        'Kalau kamu sudah transfer, uangmu akan dikembalikan oleh toko.',
+        refundNote,
       ].join('\n'),
     });
   }

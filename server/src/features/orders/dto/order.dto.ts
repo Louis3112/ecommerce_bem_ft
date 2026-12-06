@@ -88,9 +88,9 @@ export class CancelOrderDto {
 
 export class AdminCancelOrderDto {
   @ApiProperty({
-    example: 'Stok habis sebelum pembayaran dikonfirmasi',
+    example: 'Barang rusak saat pengemasan',
     description:
-      'Why the order is cancelled. Only an order still waiting for payment can be cancelled.',
+      'Why the order is cancelled. Allowed on pending_payment, paid, and processing orders.',
   })
   @IsString()
   @MinLength(3)

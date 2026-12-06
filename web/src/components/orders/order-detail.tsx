@@ -487,7 +487,7 @@ export function OrderDetail({ id }: { id: string }) {
           </div>
         )}
 
-        {pickupCode && (
+        {pickupCode && data.status !== "cancelled" && (
           <div className="border border-volt bg-volt p-4 text-volt-foreground">
             <p className="text-xs font-bold tracking-[0.2em] uppercase">
               Kode ambil di counter
@@ -498,7 +498,7 @@ export function OrderDetail({ id }: { id: string }) {
           </div>
         )}
 
-        {showPickupInfo && (
+        {showPickupInfo && data.status !== "cancelled" && (
           <div className="border border-border bg-card p-4">
             <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
               Ambil di counter
@@ -514,10 +514,20 @@ export function OrderDetail({ id }: { id: string }) {
           </div>
         )}
 
-        {data.status === "cancelled" && asLabel(data.cancelledReason) && (
-          <p className="text-sm text-danger">
-            Alasan: {asLabel(data.cancelledReason)}
-          </p>
+        {data.status === "cancelled" && (
+          <div className="flex flex-col gap-2">
+            {asLabel(data.cancelledReason) && (
+              <p className="text-sm text-danger">
+                Alasan pembatalan: {asLabel(data.cancelledReason)}
+              </p>
+            )}
+            {paidAt && (
+              <p className="border border-volt/40 bg-volt/10 p-3 text-xs text-muted-foreground">
+                Pesanan ini dibatalkan setelah pembayaran dikonfirmasi, tim toko
+                akan menghubungi kamu untuk proses pengembalian dana
+              </p>
+            )}
+          </div>
         )}
       </div>
     </motion.div>

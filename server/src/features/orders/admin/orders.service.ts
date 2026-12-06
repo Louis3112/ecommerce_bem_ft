@@ -39,8 +39,8 @@ import { OrdersService } from '../orders.service.js';
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending_payment: ['paid', 'cancelled'],
-  paid: ['processing'],
-  processing: ['completed'],
+  paid: ['processing', 'cancelled'],
+  processing: ['completed', 'cancelled'],
   completed: [],
   cancelled: [],
 };
@@ -522,61 +522,97 @@ export class OrdersAdminService {
   }
 
   /**
-   * Unpaid only: stock moves at payment confirmation, so a cancelled order has
-   * nothing to give back and a paid one has to be kept. The receipt photo goes
-   * with the order.
+   * Cancels an order in `pending_payment`, `paid`, or `processing` status.
+   * When the order was already paid, ready-stock quantities are restored
+   * atomically in the same transaction and the pickup code is cleared so it
+   * can no longer be presented at the counter. Pre-order lines never touched
+   * warehouse stock and are skipped. `paidAt` and any paid receipt file are
+   * preserved as refund/audit evidence; unpaid cancellations remove their
+   * unconfirmed receipt file.
    */
   async cancel(orderId: string, reason: string): Promise<OrderDto> {
-    const receiptKey = await this.db.transaction(async (tx) => {
-      await tx.execute(sql`set local lock_timeout = '8s'`);
+    const { previousStatus, receiptKey } = await this.db.transaction(
+      async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '8s'`);
 
-      const [order] = await tx
-        .execute<{
-          id: string;
-          status: string;
-          receiptStorageKey: string | null;
-        }>(
-          sql`
-        select id, status, receipt_storage_key from orders
+        const [order] = await tx
+          .execute<{
+            id: string;
+            status: string;
+            receiptStorageKey: string | null;
+          }>(
+            sql`
+        select id, status, receipt_storage_key as "receiptStorageKey" from orders
         where id = ${orderId}
         limit 1 for update
       `,
-        )
-        .then((result) => result.rows);
+          )
+          .then((result) => result.rows);
 
-      if (!order) {
-        throw ApiException.notFound(`No order with the id ${orderId}`);
-      }
+        if (!order) {
+          throw ApiException.notFound(`No order with the id ${orderId}`);
+        }
 
-      const status = order.status as OrderStatus;
+        const status = order.status as OrderStatus;
 
-      if (!ALLOWED_TRANSITIONS[status].includes('cancelled')) {
-        throw ApiException.conflict(
-          `An order that is ${order.status} cannot be cancelled`,
-        );
-      }
+        if (!ALLOWED_TRANSITIONS[status].includes('cancelled')) {
+          throw ApiException.conflict(
+            `An order that is ${order.status} cannot be cancelled`,
+          );
+        }
 
-      const flipped = await tx
-        .update(orders)
-        .set({
-          status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledReason: reason,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(orders.id, orderId), eq(orders.status, status)))
-        .returning({ id: orders.id });
+        const now = new Date();
+        const flipped = await tx
+          .update(orders)
+          .set({
+            status: 'cancelled',
+            cancelledAt: now,
+            cancelledReason: reason,
+            pickupCode: null,
+            updatedAt: now,
+          })
+          .where(and(eq(orders.id, orderId), eq(orders.status, status)))
+          .returning({ id: orders.id });
 
-      if (flipped.length === 0) {
-        throw ApiException.conflict(
-          'This order changed while cancelling, nothing was done',
-        );
-      }
+        if (flipped.length === 0) {
+          throw ApiException.conflict(
+            'This order changed while cancelling, nothing was done',
+          );
+        }
 
-      return order.receiptStorageKey;
-    });
+        if (status === 'paid' || status === 'processing') {
+          const lines = await tx
+            .select({
+              variantId: orderItems.variantId,
+              quantity: orderItems.quantity,
+              saleType: orderItems.saleType,
+            })
+            .from(orderItems)
+            .where(eq(orderItems.orderId, orderId));
 
-    if (receiptKey !== null) {
+          for (const line of lines) {
+            if (line.saleType === 'preorder' || line.variantId === null) {
+              continue;
+            }
+
+            await tx
+              .update(productVariants)
+              .set({
+                stock: sql`${productVariants.stock} + ${line.quantity}`,
+                updatedAt: now,
+              })
+              .where(eq(productVariants.id, line.variantId));
+          }
+        }
+
+        return {
+          previousStatus: status,
+          receiptKey: order.receiptStorageKey ?? null,
+        };
+      },
+    );
+
+    if (previousStatus === 'pending_payment' && receiptKey !== null) {
       await this.db
         .update(orders)
         .set({ receiptStorageKey: null, updatedAt: new Date() })
@@ -592,7 +628,9 @@ export class OrdersAdminService {
       `Cancellation mail for ${orderId}`,
     );
 
-    this.logger.log(`Cancelled ${cancelled.orderNumber} by admin`);
+    this.logger.log(
+      `Cancelled ${cancelled.orderNumber} (was ${previousStatus}) by admin`,
+    );
 
     return cancelled;
   }

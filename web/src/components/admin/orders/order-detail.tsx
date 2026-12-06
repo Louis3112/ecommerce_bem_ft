@@ -14,7 +14,7 @@ import {
 import type { components } from "../../../lib/api/schema";
 import { useIsAdmin } from "../../../lib/auth/guard";
 import { friendlyError } from "../../../lib/errors";
-import { formatIDR } from "../../../lib/format";
+import { formatDateTime, formatIDR } from "../../../lib/format";
 import type { OrderSummary } from "./shared";
 
 type OrderDetailData = components["schemas"]["OrderDto"];
@@ -158,8 +158,20 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
 
   const handleCancel = () => {
     const trimmed = reason.trim();
-    if (trimmed.length === 0) {
-      push({ kind: "error", message: "Tulis dulu alasan pembatalannya ya" });
+    if (trimmed.length < 3) {
+      push({
+        kind: "error",
+        message: "Tulis alasan pembatalan minimal 3 karakter ya",
+      });
+      return;
+    }
+    if (
+      data &&
+      (data.status === "paid" || data.status === "processing") &&
+      !window.confirm(
+        `Batalkan pesanan ${order.orderNumber}? Stok ready stock akan dikembalikan, kode ambil dinonaktifkan, dan dana perlu dikembalikan manual ke pembeli`,
+      )
+    ) {
       return;
     }
     cancel.mutate(
@@ -177,6 +189,15 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
       },
     );
   };
+
+  const canCancel =
+    data !== null &&
+    (data.status === "pending_payment" ||
+      data.status === "paid" ||
+      data.status === "processing");
+  const isPaidCancel =
+    data !== null && (data.status === "paid" || data.status === "processing");
+  const paidAt = data ? asLabel(data.paidAt) : null;
 
   return (
     <QueryState
@@ -275,7 +296,13 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
             )}
             {data.status === "cancelled" && asLabel(data.cancelledReason) && (
               <p className="text-danger">
-                Alasan: {asLabel(data.cancelledReason)}
+                Alasan pembatalan: {asLabel(data.cancelledReason)}
+              </p>
+            )}
+            {data.status === "cancelled" && paidAt && (
+              <p className="border border-volt/40 bg-volt/10 p-3 text-xs text-foreground">
+                Pembayaran sempat dikonfirmasi pada {formatDateTime(paidAt)},
+                pastikan pengembalian dana ke pembeli sudah diproses
               </p>
             )}
           </div>
@@ -344,34 +371,15 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
             })()}
 
           {data.status === "pending_payment" && (
-            <div className="flex flex-col gap-3 border-t border-border pt-4">
-              <div>
-                <Button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleConfirm}
-                  className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
-                >
-                  {confirm.isPending ? "Menyimpan…" : "Konfirmasi pembayaran"}
-                </Button>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  placeholder="Alasan pembatalan…"
-                  className="rounded-none"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={handleCancel}
-                  className="rounded-none text-xs font-bold tracking-widest text-danger uppercase hover:text-danger"
-                >
-                  {cancel.isPending ? "Menyimpan…" : "Batalkan"}
-                </Button>
-              </div>
+            <div className="border-t border-border pt-4">
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={handleConfirm}
+                className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
+              >
+                {confirm.isPending ? "Menyimpan…" : "Konfirmasi pembayaran"}
+              </Button>
             </div>
           )}
 
@@ -398,6 +406,35 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
               >
                 {updateStatus.isPending ? "Menyimpan…" : "Tandai selesai"}
               </Button>
+            </div>
+          )}
+
+          {canCancel && (
+            <div className="flex flex-col gap-2.5 border-t border-border pt-4">
+              {isPaidCancel && (
+                <p className="text-xs text-muted-foreground">
+                  Membatalkan pesanan ini akan mengembalikan stok ready stock,
+                  menonaktifkan kode ambil, dan dana perlu dikembalikan manual
+                  ke pembeli
+                </p>
+              )}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Alasan pembatalan (faktor internal/eksternal)…"
+                  className="rounded-none"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={handleCancel}
+                  className="rounded-none text-xs font-bold tracking-widest text-danger uppercase hover:text-danger"
+                >
+                  {cancel.isPending ? "Menyimpan…" : "Batalkan"}
+                </Button>
+              </div>
             </div>
           )}
         </div>

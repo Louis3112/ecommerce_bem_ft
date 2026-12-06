@@ -199,4 +199,27 @@ describe("OrderDetail payment instructions", () => {
     expect(markup).toContain("A3F9K2");
     expect(markup).not.toContain("Ganti bukti pembayaran");
   });
+
+  it("hides pickup code and shows refund notice when a paid order is cancelled", () => {
+    vi.mocked(useOrder).mockReturnValue({
+      data: {
+        ...BASE_ORDER,
+        status: "cancelled",
+        paymentInstructions: null,
+        paidAt: "2026-12-06T10:30:00.000Z",
+        cancelledReason: "Barang rusak saat dikemas",
+        pickupCode: "A3F9K2",
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+
+    const markup = renderToStaticMarkup(<OrderDetail id="order-1" />);
+    expect(markup).toContain("Barang rusak saat dikemas");
+    expect(markup).toContain("pengembalian dana");
+    expect(markup).not.toContain("Kode ambil di counter");
+    expect(markup).not.toContain("A3F9K2");
+  });
 });
