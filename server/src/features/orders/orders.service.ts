@@ -431,6 +431,7 @@ export class OrdersService {
         orderNumber: orders.orderNumber,
         status: orders.status,
         total: orders.total,
+        paidAt: orders.paidAt,
         createdAt: orders.createdAt,
       })
       .from(orders)
@@ -452,6 +453,7 @@ export class OrdersService {
       rows.map((row) => ({
         ...row,
         itemCount: itemCounts.get(row.id) ?? 0,
+        paidAt: row.paidAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
       })),
       counted?.total ?? 0,

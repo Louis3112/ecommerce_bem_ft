@@ -146,9 +146,9 @@ export class AdminOrdersController {
   @Post('orders/:id/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Cancel an order that is still waiting for payment',
+    summary: 'Cancel an unpaid, paid, or processing order',
     description:
-      'Pending payment only. A paid order already took its stock at confirmation and cannot be cancelled, so cancelling gives nothing back.',
+      'Allowed for pending_payment, paid, and processing orders. Cancelling a paid or processing order atomically restores ready-stock inventory and invalidates its pickup code; completed orders cannot be cancelled.',
   })
   @ApiDataResponse(OrderDto, { description: 'Order cancelled' })
   @ApiStandardErrors()

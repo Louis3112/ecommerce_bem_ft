@@ -176,8 +176,8 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
             placeholder="Gedung A1 Fakultas Teknik UNESA, Ketintang"
           />
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Tampil di pesanan ambil di counter, kosongkan kalau ingin
-            disembunyikan
+            Tampil di footer, checkout, dan detail pesanan (kosongkan untuk
+            pakai default di footer dan sembunyikan di pesanan)
           </p>
         </div>
         <div>
@@ -193,7 +193,7 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
             placeholder="Senin–Jumat 08.00–16.00 WIB"
           />
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Jam buka counter pengambilan, kosongkan kalau ingin disembunyikan
+            Jam buka counter di footer, checkout, dan detail pesanan
           </p>
         </div>
         <div className="sm:col-span-2">

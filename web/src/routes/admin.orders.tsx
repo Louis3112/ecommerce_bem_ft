@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { QueryState } from "../components/ui/QueryState";
@@ -33,6 +33,8 @@ function AdminOrders() {
   const orders: OrderSummary[] = Array.isArray(list.data) ? list.data : [];
   const activeLabel =
     STATUSES.find((entry) => entry.value === status)?.label ?? status;
+  const showPaidAt =
+    status === "paid" || status === "processing" || status === "completed";
 
   const selectStatus = (next: OrderStatus) => {
     setStatus(next);
@@ -104,7 +106,12 @@ function AdminOrders() {
         skeleton="table"
       >
         <div className="mt-6 overflow-x-auto border border-border bg-card">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table
+            className={cn(
+              "w-full text-left text-sm",
+              showPaidAt ? "min-w-[880px]" : "min-w-[760px]",
+            )}
+          >
             <thead>
               <tr className="text-[11px] font-bold tracking-[0.15em] text-muted-foreground uppercase">
                 <th scope="col" className="px-4 py-3">
@@ -122,6 +129,14 @@ function AdminOrders() {
                 <th scope="col" className="px-4 py-3 whitespace-nowrap">
                   Tanggal Pemesanan
                 </th>
+                {showPaidAt && (
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                    Tanggal Pembayaran
+                  </th>
+                )}
+                <th scope="col" className="w-10 px-4 py-3 text-right">
+                  <span className="sr-only">Detail</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -132,7 +147,7 @@ function AdminOrders() {
                     <tr
                       onClick={() => setSelectedId(selected ? null : order.id)}
                       className={cn(
-                        "cursor-pointer border-t border-border transition-colors hover:bg-muted/30",
+                        "group cursor-pointer border-t border-border transition-colors hover:bg-muted/30",
                         selected && "bg-volt/10 hover:bg-volt/10",
                       )}
                     >
@@ -159,10 +174,43 @@ function AdminOrders() {
                       <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                         {formatDateTime(order.createdAt)}
                       </td>
+                      {showPaidAt && (
+                        <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                          {order.paidAt ? formatDateTime(order.paidAt) : "-"}
+                        </td>
+                      )}
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          aria-expanded={selected}
+                          aria-label={
+                            selected
+                              ? `Tutup detail pesanan ${order.orderNumber}`
+                              : `Buka detail pesanan ${order.orderNumber}`
+                          }
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSelectedId(selected ? null : order.id);
+                          }}
+                          className="inline-flex items-center justify-center p-1 text-muted-foreground transition-colors group-hover:text-foreground"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "size-4 transition-transform duration-200",
+                              selected && "rotate-180 text-volt",
+                            )}
+                            strokeWidth={2.5}
+                            aria-hidden
+                          />
+                        </button>
+                      </td>
                     </tr>
                     {selected && (
                       <tr className="border-t border-border bg-muted/20">
-                        <td colSpan={5} className="px-4 py-5 sm:px-6">
+                        <td
+                          colSpan={showPaidAt ? 7 : 6}
+                          className="px-4 py-5 sm:px-6"
+                        >
                           <OrderDetail order={order} />
                         </td>
                       </tr>

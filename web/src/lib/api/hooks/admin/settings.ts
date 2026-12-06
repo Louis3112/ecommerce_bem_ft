@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../fetch";
 import { unwrap, type PathBody } from "../../envelope";
 import type { components } from "../../schema";
+import { paymentKeys } from "../payments";
 import { adminKeys, useAdminMutation } from "./shared";
 
 type CreateCategoryBody = PathBody<"/admin/categories", "post">;
@@ -88,9 +89,17 @@ export function useAdminSettings(enabled: boolean) {
 }
 
 export function useUpdateSettings() {
-  return useAdminMutation((body: SettingsBody) =>
-    unwrap(api.PATCH("/admin/settings", { body })),
-  );
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: SettingsBody) =>
+      unwrap<StoreSettings>(api.PATCH("/admin/settings", { body })),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
+      queryClient.invalidateQueries({ queryKey: paymentKeys.storeStatus });
+      queryClient.invalidateQueries({ queryKey: paymentKeys.providers });
+    },
+  });
 }
 
 export function useUploadQris() {

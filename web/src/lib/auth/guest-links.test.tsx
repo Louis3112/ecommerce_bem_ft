@@ -12,10 +12,18 @@ type SessionSnapshot = Pick<
   "accessToken" | "refreshToken" | "restored"
 >;
 
-const { useSession, useReducedMotion } = vi.hoisted(() => ({
+const { useSession, useReducedMotion, useStoreStatus } = vi.hoisted(() => ({
   useSession:
     vi.fn<(selector: (state: SessionSnapshot) => boolean) => boolean>(),
   useReducedMotion: vi.fn<() => boolean>(),
+  useStoreStatus: vi.fn<
+    () => {
+      data: {
+        pickupLocation?: string | null;
+        pickupHours?: string | null;
+      } | null;
+    }
+  >(() => ({ data: null })),
 }));
 
 const product: ProductSummary = {
@@ -31,6 +39,7 @@ const product: ProductSummary = {
 vi.mock("../session/store", () => ({ useSession }));
 vi.mock("../api/hooks", () => ({
   useProducts: () => ({ data: [product], isLoading: false }),
+  useStoreStatus,
 }));
 vi.mock("../../components/landing/useMedia", () => ({
   useIsMobile: () => false,
@@ -86,10 +95,31 @@ describe.each(cases)("%s session", (_name, snapshot, desktop, fallback) => {
 
   it("shows the expected footer account links and preserves support", () => {
     mockSession();
+    useStoreStatus.mockReturnValue({ data: null });
     const markup = renderToStaticMarkup(<Footer />);
 
     expect(markup).toContain('href="mailto:ft@unesa.ac.id"');
+    expect(markup).toContain("Kampus 1 Ketintang, Surabaya 60231");
+    expect(markup).toContain("Senin–Jumat 09.00–16.00");
     expect(anchorsTo(markup, "/login")).toBe(fallback);
     expect(anchorsTo(markup, "/register")).toBe(fallback);
+  });
+});
+
+describe("Footer store status", () => {
+  it("renders admin-configured pickup location and hours when set", () => {
+    useSession.mockImplementation((selector) => selector(guest));
+    useStoreStatus.mockReturnValue({
+      data: {
+        pickupLocation: "Gedung A1 Fakultas Teknik UNESA",
+        pickupHours: "Senin–Sabtu 08.00–17.00 WIB",
+      },
+    });
+
+    const markup = renderToStaticMarkup(<Footer />);
+
+    expect(markup).toContain("Gedung A1 Fakultas Teknik UNESA");
+    expect(markup).toContain("Senin–Sabtu 08.00–17.00 WIB");
+    expect(markup).not.toContain("Kampus 1 Ketintang, Surabaya 60231");
   });
 });

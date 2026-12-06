@@ -88,9 +88,9 @@ export class CancelOrderDto {
 
 export class AdminCancelOrderDto {
   @ApiProperty({
-    example: 'Stok habis sebelum pembayaran dikonfirmasi',
+    example: 'Barang rusak saat pengemasan',
     description:
-      'Why the order is cancelled. Only an order still waiting for payment can be cancelled.',
+      'Why the order is cancelled. Allowed on pending_payment, paid, and processing orders.',
   })
   @IsString()
   @MinLength(3)
@@ -306,6 +306,12 @@ export class OrderSummaryDto {
 
   @ApiProperty({ example: 303000 })
   total: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-09-21T10:05:00.000Z',
+  })
+  paidAt: string | null;
 
   @ApiProperty({ example: '2026-09-21T10:00:00.000Z' })
   createdAt: string;

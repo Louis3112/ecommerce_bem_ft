@@ -447,10 +447,59 @@ describe('Orders (e2e)', () => {
       expect(await stockOf(variantId)).toBe(1);
     });
 
-    it('refuses to cancel a paid order and leaves its stock taken', async () => {
+    it('cancels a paid order, restores ready-stock inventory, clears pickup code, and preserves paidAt', async () => {
       const { admin, auth, variantId } = await prepare({
         stock: 5,
         quantity: 2,
+      });
+      const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
+      const adminAuth = `Bearer ${admin}`;
+
+      const paid = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/confirm-payment`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(await stockOf(variantId)).toBe(3);
+      expect(paid.pickupCode).toMatch(/^[A-Z0-9]{6}$/);
+
+      const cancelled = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/cancel`)
+          .set('authorization', adminAuth)
+          .send({ reason: 'Barang rusak saat dikemas' })
+          .expect(HttpStatus.OK)
+      ).body.data;
+
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.cancelledReason).toBe('Barang rusak saat dikemas');
+      expect(cancelled.paidAt).toBe(paid.paidAt);
+      expect(cancelled.pickupCode).toBeNull();
+      expect(await stockOf(variantId)).toBe(5);
+
+      // The cleared pickup code can no longer complete the order at the counter.
+      await request(server())
+        .post('/admin/orders/verify-pickup')
+        .set('authorization', adminAuth)
+        .send({ orderNumber: order.orderNumber, pickupCode: paid.pickupCode })
+        .expect(HttpStatus.NOT_FOUND);
+
+      // Cancelling a second time is rejected and never double-restocks.
+      await request(server())
+        .post(`/admin/orders/${order.id}/cancel`)
+        .set('authorization', adminAuth)
+        .send({ reason: 'Coba batalkan lagi' })
+        .expect(HttpStatus.CONFLICT);
+
+      expect(await stockOf(variantId)).toBe(5);
+    });
+
+    it('cancels a processing order, restores stock once, and keeps pre-order stock untouched', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 4,
+        quantity: 1,
       });
       const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
       const adminAuth = `Bearer ${admin}`;
@@ -460,25 +509,66 @@ describe('Orders (e2e)', () => {
         .set('authorization', adminAuth)
         .expect(HttpStatus.OK);
 
+      await request(server())
+        .patch(`/admin/orders/${order.id}/status`)
+        .set('authorization', adminAuth)
+        .send({ status: 'processing' })
+        .expect(HttpStatus.OK);
+
       expect(await stockOf(variantId)).toBe(3);
 
-      const refused = await request(server())
-        .post(`/admin/orders/${order.id}/cancel`)
-        .set('authorization', adminAuth)
-        .send({ reason: 'Barang rusak saat dikemas' })
-        .expect(HttpStatus.CONFLICT);
+      const cancelled = (
+        await request(server())
+          .post(`/admin/orders/${order.id}/cancel`)
+          .set('authorization', adminAuth)
+          .send({ reason: 'Pembeli mengajukan pembatalan' })
+          .expect(HttpStatus.OK)
+      ).body.data;
 
-      expect(refused.body.error.message).toBe(
-        'An order that is paid cannot be cancelled',
-      );
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.pickupCode).toBeNull();
+      expect(await stockOf(variantId)).toBe(4);
 
-      const kept = await request(server())
-        .get(`/admin/orders/${order.id}`)
+      // Pre-order items never consumed warehouse stock and must not be restocked.
+      const poProduct = (
+        await request(server())
+          .post('/admin/products')
+          .set('authorization', adminAuth)
+          .send({
+            name: 'Jacket PO Cancel Test',
+            basePrice: 150000,
+            status: 'published',
+            saleType: 'preorder',
+            preorderEndsAt: new Date(
+              Date.now() + 7 * 24 * 60 * 60 * 1000,
+            ).toISOString(),
+            variants: [{ size: 'M', color: 'Hitam', stock: 0 }],
+          })
+          .expect(HttpStatus.CREATED)
+      ).body.data;
+      const poVariantId = poProduct.variants[0].id as string;
+
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId: poVariantId, quantity: 3 })
+        .expect(HttpStatus.OK);
+
+      const poOrder = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+
+      await request(server())
+        .post(`/admin/orders/${poOrder.id}/confirm-payment`)
         .set('authorization', adminAuth)
         .expect(HttpStatus.OK);
 
-      expect(kept.body.data.status).toBe('paid');
-      expect(await stockOf(variantId)).toBe(3);
+      await request(server())
+        .post(`/admin/orders/${poOrder.id}/cancel`)
+        .set('authorization', adminAuth)
+        .send({ reason: 'Vendor produksi batal' })
+        .expect(HttpStatus.OK);
+
+      expect(await stockOf(poVariantId)).toBe(0);
     });
 
     it('walks paid to processing to completed, and stops there', async () => {
