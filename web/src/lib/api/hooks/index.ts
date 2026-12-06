@@ -50,6 +50,7 @@ export {
   useUpdateOrderStatus,
   useCancelOrderAdmin,
   useVerifyPickup,
+  useProcessAllPaidOrders,
   useUpdateUserRole,
   useDisableUser,
   useEnableUser,

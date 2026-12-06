@@ -605,6 +605,78 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.CONFLICT);
     });
 
+    it('moves only paid orders to processing in one bulk batch', async () => {
+      const { admin, auth, variantId } = await prepare({
+        stock: 10,
+        quantity: 1,
+      });
+      const adminAuth = `Bearer ${admin}`;
+
+      // Order 1: paid -> should become processing.
+      const paidOne = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+      await request(server())
+        .post(`/admin/orders/${paidOne.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 2: paid -> should become processing.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+      const paidTwo = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+      await request(server())
+        .post(`/admin/orders/${paidTwo.id}/confirm-payment`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      // Order 3: pending_payment -> must stay pending_payment.
+      await request(server())
+        .post('/cart/items')
+        .set('authorization', auth)
+        .send({ variantId, quantity: 1 })
+        .expect(HttpStatus.OK);
+      const pending = (await checkout(auth).expect(HttpStatus.CREATED)).body
+        .data;
+
+      // Buyers cannot invoke bulk processing.
+      await request(server())
+        .post('/admin/orders/process-all-paid')
+        .set('authorization', auth)
+        .expect(HttpStatus.FORBIDDEN);
+
+      const bulk = await request(server())
+        .post('/admin/orders/process-all-paid')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+
+      expect(bulk.body.data).toEqual({ processedCount: 2 });
+
+      for (const id of [paidOne.id, paidTwo.id]) {
+        const res = await request(server())
+          .get(`/admin/orders/${id}`)
+          .set('authorization', adminAuth)
+          .expect(HttpStatus.OK);
+        expect(res.body.data.status).toBe('processing');
+      }
+
+      const stillPending = await request(server())
+        .get(`/admin/orders/${pending.id}`)
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+      expect(stillPending.body.data.status).toBe('pending_payment');
+
+      // Calling again when no paid orders remain is a clean no-op.
+      const repeat = await request(server())
+        .post('/admin/orders/process-all-paid')
+        .set('authorization', adminAuth)
+        .expect(HttpStatus.OK);
+      expect(repeat.body.data).toEqual({ processedCount: 0 });
+    });
+
     it('lists and searches orders for the store, and refuses a buyer', async () => {
       const { admin, auth } = await prepare();
       const order = (await checkout(auth).expect(HttpStatus.CREATED)).body.data;
