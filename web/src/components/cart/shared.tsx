@@ -11,6 +11,16 @@ export function cartStockMessage(err: unknown): string {
         409: "Produk ini lagi tidak tersedia. Lihat yang lain ya.",
       });
     }
+    if (backend.includes("Pre-order for")) {
+      return friendlyError(err, {
+        409: "Periode pre-order produk ini sedang ditutup.",
+      });
+    }
+    if (backend.includes("Maximum ")) {
+      return friendlyError(err, {
+        409: "Jumlah maksimal per varian adalah 99.",
+      });
+    }
     if (backend.includes("is out of stock")) {
       return friendlyError(err, {
         409: "Stok produk ini lagi habis. Coba lagi nanti ya.",

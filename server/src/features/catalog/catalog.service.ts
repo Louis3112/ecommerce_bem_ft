@@ -6,8 +6,12 @@ import {
   eq,
   exists,
   gt,
+  gte,
   ilike,
   inArray,
+  isNull,
+  lte,
+  or,
   sql,
 } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
@@ -19,8 +23,15 @@ import { DATABASE } from '@/platform/database/database.tokens.js';
 import { categories } from '@/platform/database/schema/categories.js';
 import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
-import type { ProductStatus } from '@/platform/database/schema/products.js';
-import { products } from '@/platform/database/schema/products.js';
+import type {
+  ProductSaleType,
+  ProductStatus,
+} from '@/platform/database/schema/products.js';
+import {
+  isPreorderWindowOpen,
+  isVariantSellable,
+  products,
+} from '@/platform/database/schema/products.js';
 import { escapeLikePattern } from '@/shared/text/like.js';
 import type { CategoryDto } from './dto/category.dto.js';
 import type {
@@ -47,6 +58,10 @@ interface ProductListRow {
   name: string;
   description: string | null;
   status: ProductStatus;
+  saleType: ProductSaleType;
+  preorderStartsAt: Date | null;
+  preorderEndsAt: Date | null;
+  preorderNote: string | null;
   basePrice: number;
   createdAt: Date;
   updatedAt: Date;
@@ -60,6 +75,10 @@ const PRODUCT_COLUMNS = {
   name: products.name,
   description: products.description,
   status: products.status,
+  saleType: products.saleType,
+  preorderStartsAt: products.preorderStartsAt,
+  preorderEndsAt: products.preorderEndsAt,
+  preorderNote: products.preorderNote,
   basePrice: products.basePrice,
   createdAt: products.createdAt,
   updatedAt: products.updatedAt,
@@ -196,6 +215,7 @@ export class CatalogService {
     }
 
     if (query.size !== undefined && query.size !== '') {
+      const now = new Date();
       conditions.push(
         exists(
           this.db
@@ -205,7 +225,23 @@ export class CatalogService {
               and(
                 eq(productVariants.productId, products.id),
                 eq(productVariants.size, query.size),
-                gt(productVariants.stock, 0),
+                or(
+                  and(
+                    eq(products.saleType, 'ready_stock'),
+                    gt(productVariants.stock, 0),
+                  ),
+                  and(
+                    eq(products.saleType, 'preorder'),
+                    or(
+                      isNull(products.preorderStartsAt),
+                      lte(products.preorderStartsAt, now),
+                    ),
+                    or(
+                      isNull(products.preorderEndsAt),
+                      gte(products.preorderEndsAt, now),
+                    ),
+                  ),
+                ),
               ),
             ),
         ),
@@ -250,13 +286,23 @@ export class CatalogService {
     images: ProductImageRow[],
   ): ProductSummaryDto {
     const mine = variants.filter((variant) => variant.productId === row.id);
+    const now = new Date();
+    const preorderOpen =
+      row.saleType === 'preorder' && isPreorderWindowOpen(row, now);
 
     return {
       id: row.id,
       slug: row.slug,
       name: row.name,
       priceFrom: priceFrom(row.basePrice, mine),
-      inStock: mine.some((variant) => variant.stock > 0),
+      inStock: mine.some((variant) =>
+        isVariantSellable(row, variant.stock, 1, now),
+      ),
+      saleType: row.saleType,
+      preorderOpen,
+      preorderStartsAt: row.preorderStartsAt?.toISOString() ?? null,
+      preorderEndsAt: row.preorderEndsAt?.toISOString() ?? null,
+      preorderNote: row.preorderNote,
       categoryName: row.categoryName,
       categorySlug: row.categorySlug,
       primaryImageUrl:
@@ -269,6 +315,9 @@ export class CatalogService {
       this.variantsFor([row.id]),
       this.imagesFor([row.id]),
     ]);
+    const now = new Date();
+    const preorderOpen =
+      row.saleType === 'preorder' && isPreorderWindowOpen(row, now);
 
     return {
       id: row.id,
@@ -278,12 +327,21 @@ export class CatalogService {
       status: row.status,
       basePrice: row.basePrice,
       priceFrom: priceFrom(row.basePrice, variants),
-      inStock: variants.some((variant) => variant.stock > 0),
+      inStock: variants.some((variant) =>
+        isVariantSellable(row, variant.stock, 1, now),
+      ),
+      saleType: row.saleType,
+      preorderOpen,
+      preorderStartsAt: row.preorderStartsAt?.toISOString() ?? null,
+      preorderEndsAt: row.preorderEndsAt?.toISOString() ?? null,
+      preorderNote: row.preorderNote,
       categoryName: row.categoryName,
       categorySlug: row.categorySlug,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      variants: variants.map((variant) => toVariantDto(variant, row.basePrice)),
+      variants: variants.map((variant) =>
+        toVariantDto(variant, row.basePrice, row, now),
+      ),
       images: images.map((image) => ({
         id: image.id,
         url: image.url,
@@ -304,6 +362,12 @@ function isSize(value: string | null): value is string {
 export function toVariantDto(
   row: ProductVariantRow,
   basePrice: number,
+  product: {
+    saleType: ProductSaleType;
+    preorderStartsAt: Date | null;
+    preorderEndsAt: Date | null;
+  } = { saleType: 'ready_stock', preorderStartsAt: null, preorderEndsAt: null },
+  now: Date = new Date(),
 ): VariantDto {
   return {
     id: row.id,
@@ -313,7 +377,7 @@ export function toVariantDto(
     model: row.model,
     price: row.price ?? basePrice,
     stock: row.stock,
-    available: row.stock > 0,
+    available: isVariantSellable(product, row.stock, 1, now),
     position: row.position,
   };
 }

@@ -12,7 +12,11 @@ import type {
 import { orders } from '@/platform/database/schema/orders.js';
 import { productImages } from '@/platform/database/schema/product-images.js';
 import { productVariants } from '@/platform/database/schema/product-variants.js';
-import { products } from '@/platform/database/schema/products.js';
+import {
+  isPreorderWindowOpen,
+  products,
+  type ProductSaleType,
+} from '@/platform/database/schema/products.js';
 import { notifySafely } from '@/platform/notifications/notify-safely.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 import {
@@ -69,6 +73,7 @@ interface CartLine {
   size: string | null;
   color: string | null;
   model: string | null;
+  saleType: ProductSaleType;
   productStatus: string;
 }
 
@@ -176,6 +181,9 @@ export class OrdersService {
           color: productVariants.color,
           model: productVariants.model,
           productStatus: products.status,
+          saleType: products.saleType,
+          preorderStartsAt: products.preorderStartsAt,
+          preorderEndsAt: products.preorderEndsAt,
           basePrice: products.basePrice,
         })
         .from(cartItems)
@@ -188,18 +196,35 @@ export class OrdersService {
         throw ApiException.conflict('Your cart is empty');
       }
 
-      const problems = lines
-        .filter(
-          (line) =>
-            line.productStatus !== 'published' || line.quantity > line.stock,
-        )
-        .map<ApiErrorDetailDto>((line) => ({
-          field: line.variantSku,
-          message:
-            line.productStatus !== 'published'
-              ? `${line.productName} is no longer available`
-              : `Only ${line.stock} left of ${line.productName}`,
-        }));
+      const saleTypes = new Set(lines.map((line) => line.saleType));
+      if (saleTypes.size > 1) {
+        throw ApiException.conflict(
+          'Ready stock and pre-order items cannot be combined in one order',
+        );
+      }
+
+      const now = new Date();
+      const problems: ApiErrorDetailDto[] = [];
+      for (const line of lines) {
+        if (line.productStatus !== 'published') {
+          problems.push({
+            field: line.variantSku,
+            message: `${line.productName} is no longer available`,
+          });
+        } else if (line.saleType === 'preorder') {
+          if (!isPreorderWindowOpen(line, now)) {
+            problems.push({
+              field: line.variantSku,
+              message: `Pre-order for ${line.productName} is not open`,
+            });
+          }
+        } else if (line.quantity > line.stock) {
+          problems.push({
+            field: line.variantSku,
+            message: `Only ${line.stock} left of ${line.productName}`,
+          });
+        }
+      }
 
       if (problems.length > 0) {
         throw ApiException.conflict(
@@ -219,6 +244,7 @@ export class OrdersService {
         size: line.size,
         color: line.color,
         model: line.model,
+        saleType: line.saleType,
         productStatus: line.productStatus,
       }));
 
@@ -276,6 +302,7 @@ export class OrdersService {
           size: line.size,
           color: line.color,
           model: line.model,
+          saleType: line.saleType,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
           lineTotal: line.unitPrice * line.quantity,
@@ -817,6 +844,7 @@ export class OrdersService {
         size: item.size,
         color: item.color,
         model: item.model,
+        saleType: item.saleType,
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,

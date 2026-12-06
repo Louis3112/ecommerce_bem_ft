@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import type { ProductSaleType } from '@/platform/database/schema/products.js';
 
 export const MAX_LINE_QUANTITY = 99;
 
@@ -89,6 +90,24 @@ export class CartItemDto {
     example: true,
   })
   available: boolean;
+
+  @ApiProperty({
+    enum: ['ready_stock', 'preorder'],
+    example: 'ready_stock',
+  })
+  saleType: ProductSaleType;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-12-20T23:59:59.000Z',
+  })
+  preorderEndsAt: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'Estimasi produksi 14 hari kerja setelah PO ditutup',
+  })
+  preorderNote: string | null;
 }
 
 export class CartDto {
@@ -110,4 +129,11 @@ export class CartDto {
     example: false,
   })
   hasUnavailableItems: boolean;
+
+  @ApiProperty({
+    description:
+      'True when the cart mixes ready stock and pre-order items, which must be checked out separately',
+    example: false,
+  })
+  hasMixedSaleTypes: boolean;
 }

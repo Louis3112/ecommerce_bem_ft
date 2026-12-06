@@ -274,6 +274,7 @@ export class OrdersAdminService {
           variantId: orderItems.variantId,
           variantSku: orderItems.variantSku,
           quantity: orderItems.quantity,
+          saleType: orderItems.saleType,
         })
         .from(orderItems)
         .where(eq(orderItems.orderId, orderId));
@@ -281,6 +282,11 @@ export class OrdersAdminService {
       const shortages: ApiErrorDetailDto[] = [];
 
       for (const line of lines) {
+        // Pre-order items are produced on demand and never consume warehouse stock.
+        if (line.saleType === 'preorder') {
+          continue;
+        }
+
         if (line.variantId === null) {
           shortages.push({
             field: line.variantSku,

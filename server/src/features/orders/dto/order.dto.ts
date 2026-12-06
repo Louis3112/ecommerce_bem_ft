@@ -14,6 +14,7 @@ import type {
   OrderStatus,
   ShippingMethod,
 } from '@/platform/database/schema/orders.js';
+import type { ProductSaleType } from '@/platform/database/schema/products.js';
 import type { PaymentMethod } from '@/platform/payments/payment-providers.js';
 
 export const ORDER_STATUSES: OrderStatus[] = [
@@ -197,6 +198,12 @@ export class OrderItemDto {
 
   @ApiPropertyOptional({ nullable: true, example: 'Oversized' })
   model: string | null;
+
+  @ApiProperty({
+    enum: ['ready_stock', 'preorder'],
+    example: 'ready_stock',
+  })
+  saleType: ProductSaleType;
 
   @ApiProperty({ example: 149000 })
   unitPrice: number;

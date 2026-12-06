@@ -57,7 +57,11 @@ export function useGuestResolvedCart() {
 
       const unitPrice = variant?.price ?? product?.basePrice ?? 0;
       const stock = variant?.stock ?? 0;
-      const available = (variant?.available ?? false) && stock >= line.quantity;
+      const saleType = product?.saleType ?? "ready_stock";
+      const available =
+        saleType === "preorder"
+          ? Boolean(product?.preorderOpen && variant)
+          : (variant?.available ?? false) && stock >= line.quantity;
 
       return {
         variantId: line.variantId,
@@ -73,17 +77,23 @@ export function useGuestResolvedCart() {
         lineTotal: unitPrice * line.quantity,
         stock,
         available,
+        saleType,
+        preorderEndsAt: product?.preorderEndsAt ?? null,
+        preorderNote: product?.preorderNote ?? null,
       };
     });
 
     const subtotal = resolvedItems.reduce((sum, i) => sum + i.lineTotal, 0);
     const itemCount = resolvedItems.reduce((sum, i) => sum + i.quantity, 0);
+    const hasMixedSaleTypes =
+      new Set(resolvedItems.map((i) => i.saleType)).size > 1;
 
     return {
       items: resolvedItems,
       subtotal,
       itemCount,
       hasUnavailableItems: resolvedItems.some((i) => !i.available),
+      hasMixedSaleTypes,
     };
   }, [lines, slugs, productQueries]);
 

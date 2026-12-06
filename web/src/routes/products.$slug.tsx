@@ -10,7 +10,7 @@ import { Button } from "../components/ui/button";
 import { imageUrl } from "../lib/api/images";
 import { ApiError } from "../lib/api/client";
 import { friendlyError } from "../lib/errors";
-import { formatIDR } from "../lib/format";
+import { formatDateTime, formatIDR } from "../lib/format";
 import { useToasts } from "../components/ui/Toasts";
 import { VariantSelector } from "../components/products/VariantSelector";
 import { pickDefaultVariant } from "../components/products/variant-selection";
@@ -28,6 +28,16 @@ function addToCartMessage(err: unknown): string {
     if (backend.includes("This product is not available")) {
       return friendlyError(err, {
         409: "Produk ini lagi tidak tersedia. Lihat yang lain ya.",
+      });
+    }
+    if (backend.includes("Pre-order for")) {
+      return friendlyError(err, {
+        409: "Periode pre-order produk ini sedang ditutup atau belum dibuka.",
+      });
+    }
+    if (backend.includes("Maximum ")) {
+      return friendlyError(err, {
+        409: "Jumlah maksimal per varian adalah 99.",
       });
     }
     if (backend.includes("is out of stock")) {
@@ -150,10 +160,22 @@ function ProductPage() {
                       Foto menyusul
                     </div>
                   )}
-                  {!data.inStock && (
-                    <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
-                      Habis
-                    </span>
+                  {data.saleType === "preorder" ? (
+                    data.preorderOpen ? (
+                      <span className="absolute top-3 left-3 bg-volt px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-volt-foreground uppercase">
+                        Pre-Order
+                      </span>
+                    ) : (
+                      <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+                        PO Ditutup
+                      </span>
+                    )
+                  ) : (
+                    !data.inStock && (
+                      <span className="absolute top-3 left-3 bg-destructive px-3 py-1 text-[10px] font-bold tracking-[0.2em] text-destructive-foreground uppercase">
+                        Habis
+                      </span>
+                    )
                   )}
                 </div>
                 {images.length > 1 && (
@@ -219,7 +241,20 @@ function ProductPage() {
                   {formatIDR(selected?.price ?? data.priceFrom)}
                 </p>
                 <div className="mt-4">
-                  {data.inStock ? (
+                  {data.saleType === "preorder" ? (
+                    data.preorderOpen ? (
+                      <Badge className="rounded-none bg-volt text-[11px] font-bold tracking-[0.2em] text-volt-foreground uppercase">
+                        Pre-Order dibuka
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="destructive"
+                        className="rounded-none text-[11px] font-bold tracking-[0.2em] uppercase"
+                      >
+                        Pre-Order ditutup
+                      </Badge>
+                    )
+                  ) : data.inStock ? (
                     <Badge className="rounded-none text-[11px] font-bold tracking-[0.2em] uppercase">
                       Stok tersedia
                     </Badge>
@@ -232,6 +267,43 @@ function ProductPage() {
                     </Badge>
                   )}
                 </div>
+                {data.saleType === "preorder" && (
+                  <div className="mt-4 flex flex-col gap-1 border border-volt/40 bg-volt/5 px-4 py-3 text-xs text-muted-foreground">
+                    <p className="font-bold tracking-[0.15em] text-volt uppercase">
+                      Info Pre-Order
+                    </p>
+                    {data.preorderOpen ? (
+                      <p>
+                        Produk ini dipesan tanpa batas stok gudang selama
+                        periode PO berlangsung.
+                      </p>
+                    ) : typeof data.preorderStartsAt === "string" &&
+                      new Date(data.preorderStartsAt) > new Date() ? (
+                      <p>
+                        Pre-order dibuka pada{" "}
+                        <span className="font-bold text-foreground">
+                          {formatDateTime(data.preorderStartsAt)}
+                        </span>
+                        .
+                      </p>
+                    ) : (
+                      <p>Periode pre-order untuk produk ini sudah ditutup.</p>
+                    )}
+                    {typeof data.preorderEndsAt === "string" &&
+                      data.preorderEndsAt.length > 0 && (
+                        <p>
+                          Batas pemesanan:{" "}
+                          <span className="font-bold text-foreground">
+                            {formatDateTime(data.preorderEndsAt)}
+                          </span>
+                        </p>
+                      )}
+                    {typeof data.preorderNote === "string" &&
+                      data.preorderNote.length > 0 && (
+                        <p className="text-foreground">{data.preorderNote}</p>
+                      )}
+                  </div>
+                )}
                 {typeof data.description === "string" && data.description && (
                   <p className="mt-5 leading-relaxed text-muted-foreground">
                     {data.description}
@@ -249,11 +321,17 @@ function ProductPage() {
                   disabled={!selected?.available || addItem.isPending}
                   onClick={onAdd}
                 >
-                  {addItem.isPending ? "Menambahkan…" : "Tambah ke keranjang"}
+                  {addItem.isPending
+                    ? "Menambahkan…"
+                    : data.saleType === "preorder"
+                      ? "Pre-Order sekarang"
+                      : "Tambah ke keranjang"}
                 </Button>
                 {!selected?.available && (
                   <p className="mt-3 text-sm font-medium text-danger">
-                    Varian ini sedang habis.
+                    {data.saleType === "preorder"
+                      ? "Periode pre-order sedang ditutup."
+                      : "Varian ini sedang habis."}
                   </p>
                 )}
               </motion.div>
