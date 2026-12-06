@@ -74,8 +74,8 @@ function CartPage() {
               </p>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Ongkir dihitung saat checkout, dan stok baru berkurang setelah
-              pembayaran dikonfirmasi
+              Pesanan diambil langsung di counter, dan stok baru berkurang
+              setelah pembayaran dikonfirmasi
             </p>
             {data?.hasMixedSaleTypes && (
               <p className="mt-3 border border-destructive bg-destructive px-3 py-2 text-xs font-bold text-destructive-foreground">

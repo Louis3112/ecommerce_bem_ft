@@ -5,8 +5,6 @@ import { PaymentSection } from "../components/admin/settings/payment-section";
 import { Section } from "../components/admin/settings/shared";
 import { SettingsSection } from "../components/admin/settings/store-section";
 import { VoucherSection } from "../components/admin/settings/voucher-section";
-import { ZoneSection } from "../components/admin/settings/zone-section";
-import { useAdminSettings } from "../lib/api/hooks";
 import { useIsAdmin } from "../lib/auth/guard";
 
 export const Route = createFileRoute("/admin/settings")({
@@ -16,8 +14,6 @@ export const Route = createFileRoute("/admin/settings")({
 function AdminSettings() {
   const isAdmin = useIsAdmin();
   const [openId, setOpenId] = useState<string | null>("kategori");
-  const { data: storeFlags } = useAdminSettings(isAdmin);
-  const showZona = storeFlags?.deliveryEnabled !== false;
 
   return (
     <div>
@@ -26,7 +22,7 @@ function AdminSettings() {
           Pengaturan
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Atur kategori, ongkos antar, voucher, dan operasional toko di satu
+          Atur kategori, voucher, pembayaran, dan operasional toko di satu
           tempat
         </p>
       </div>
@@ -43,20 +39,6 @@ function AdminSettings() {
         >
           <CategorySection isAdmin={isAdmin} />
         </Section>
-
-        {showZona && (
-          <Section
-            id="zona"
-            title="Zona Pengiriman"
-            desc="Ongkos antar per wilayah, matikan zona yang lagi tidak dilayani"
-            open={openId === "zona"}
-            onToggle={() =>
-              setOpenId((current) => (current === "zona" ? null : "zona"))
-            }
-          >
-            <ZoneSection isAdmin={isAdmin} />
-          </Section>
-        )}
 
         <Section
           id="voucher"

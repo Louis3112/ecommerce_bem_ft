@@ -85,12 +85,10 @@ export class OrderNotificationsService {
         '',
         this.fulfilment(order),
         '',
-        ...(order.shippingMethod === 'pickup' && order.pickupCode !== null
+        ...(order.pickupCode !== null
           ? [`Kode pengambilanmu: ${order.pickupCode}.`, '']
           : []),
-        order.shippingMethod === 'pickup'
-          ? 'Tunjukkan kode ini saat mengambil barang di toko fakultas.'
-          : 'Kami akan mengirim kabar lagi saat pesananmu dikirim.',
+        'Tunjukkan kode ini saat mengambil barang di toko fakultas.',
       ].join('\n'),
     });
   }
@@ -191,19 +189,8 @@ export class OrderNotificationsService {
     ];
   }
 
-  private fulfilment(order: OrderDto): string {
-    if (order.shippingMethod === 'pickup') {
-      return 'Ambil di toko fakultas. Kami akan memberi tahu saat pesananmu siap.';
-    }
-
-    return [
-      `Antar ke ${order.deliveryZoneName ?? 'zona yang dipilih'}:`,
-      order.recipientName ?? '',
-      order.recipientPhone ?? '',
-      order.address ?? '',
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
+  private fulfilment(_order: OrderDto): string {
+    return 'Ambil di toko fakultas. Kami akan memberi tahu saat pesananmu siap.';
   }
 
   private payment(order: OrderDto): string[] {

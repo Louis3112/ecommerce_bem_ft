@@ -1,13 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  Equals,
   IsEnum,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
-  ValidateIf,
 } from 'class-validator';
 import { PaginationQueryDto } from '@/shared/pagination/pagination.dto.js';
 import type {
@@ -43,12 +42,16 @@ export const ORDER_REPORT_SCOPES = [
 
 export type OrderReportScope = (typeof ORDER_REPORT_SCOPES)[number];
 
-const PHONE_PATTERN = /^[0-9+\-\s()]{6,32}$/;
-
 export class CheckoutDto {
-  @ApiProperty({ enum: SHIPPING_METHODS, example: 'pickup' })
-  @IsEnum(SHIPPING_METHODS)
-  shippingMethod: ShippingMethod;
+  @ApiPropertyOptional({
+    enum: ['pickup'],
+    default: 'pickup',
+    example: 'pickup',
+    description: 'Store is pickup-only at the campus counter',
+  })
+  @Equals('pickup', { message: 'Only counter pickup is supported' })
+  @IsOptional()
+  shippingMethod?: 'pickup';
 
   @ApiPropertyOptional({
     example: 'manual',
@@ -67,48 +70,6 @@ export class CheckoutDto {
   @MaxLength(32)
   @IsOptional()
   voucherCode?: string;
-
-  /**
-   * ValidateIf rather than IsOptional: the delivery fields are required when the
-   * method is delivery and ignored when it is pickup, so the same DTO covers
-   * both without a conditional in the service.
-   */
-  @ApiPropertyOptional({
-    example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
-    description: 'Required for delivery, from GET /delivery-zones',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  deliveryZoneId?: string;
-
-  @ApiPropertyOptional({
-    example: 'Ayu Pratiwi',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  recipientName?: string;
-
-  @ApiPropertyOptional({
-    example: '081234567890',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @Matches(PHONE_PATTERN, { message: 'recipientPhone must be a phone number' })
-  recipientPhone?: string;
-
-  @ApiPropertyOptional({
-    example: 'Gedung A1 Fakultas Teknik, Jalan Ketintang, Surabaya',
-    description: 'Required for delivery',
-  })
-  @ValidateIf((input: CheckoutDto) => input.shippingMethod === 'delivery')
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(1000)
-  address?: string;
 
   @ApiPropertyOptional({ example: 'Ambil setelah jam 14.00' })
   @IsString()

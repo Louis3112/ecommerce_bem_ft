@@ -24,7 +24,6 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
   const updateMut = useUpdateSettings();
   const [ttlHours, setTtlHours] = useState("");
   const [resetMinutes, setResetMinutes] = useState("");
-  const [deliveryEnabled, setDeliveryEnabled] = useState(true);
   const [requireEmailVerification, setRequireEmailVerification] =
     useState(true);
   const [pickupLocation, setPickupLocation] = useState("");
@@ -35,7 +34,6 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
     if (data && !ready) {
       setTtlHours(String(data.unpaidOrderTtlHours));
       setResetMinutes(String(data.passwordResetTtlMinutes));
-      setDeliveryEnabled(data.deliveryEnabled);
       setRequireEmailVerification(data.requireEmailVerification);
       setPickupLocation(data.pickupLocation ?? "");
       setPickupHours(data.pickupHours ?? "");
@@ -85,26 +83,6 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
     );
   };
 
-  const toggleDelivery = (next: boolean) => {
-    setDeliveryEnabled(next);
-    updateMut.mutate(
-      { deliveryEnabled: next },
-      {
-        onSuccess: () =>
-          push({
-            kind: "success",
-            message: next
-              ? "Pengiriman diantar aktif lagi"
-              : "Checkout sementara khusus ambil di counter",
-          }),
-        onError: (err) => {
-          setDeliveryEnabled(!next);
-          push({ kind: "error", message: settingsSaveError(err) });
-        },
-      },
-    );
-  };
-
   const toggleVerification = (next: boolean) => {
     setRequireEmailVerification(next);
     updateMut.mutate(
@@ -139,17 +117,7 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
         onSubmit={save}
         className="grid gap-4 border border-border bg-background p-4 sm:grid-cols-2"
       >
-        <div className="sm:max-w-xs">
-          <TogglePair
-            value={deliveryEnabled}
-            onChange={toggleDelivery}
-            trueLabel="Aktif"
-            falseLabel="Mati"
-            label="Antar pesanan"
-            disabled={updateMut.isPending}
-          />
-        </div>
-        <div className="sm:max-w-xs">
+        <div className="sm:col-span-2 sm:max-w-xs">
           <TogglePair
             value={requireEmailVerification}
             onChange={toggleVerification}
@@ -160,8 +128,7 @@ export function SettingsSection({ isAdmin }: { isAdmin: boolean }) {
           />
         </div>
         <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
-          Matikan antar pesanan kalau cuma melayani ambil di counter, atau
-          longgarkan verifikasi email kalau pembeli kesulitan terima tautan
+          Longgarkan verifikasi email kalau pembeli kesulitan terima tautan
         </p>
         <div>
           <label className={LABEL} htmlFor="pengaturan-ttl">

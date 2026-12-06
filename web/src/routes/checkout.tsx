@@ -7,7 +7,6 @@ import { requireAuth } from "../lib/auth/guard";
 import {
   useCart,
   useCheckout,
-  useDeliveryZones,
   useMe,
   usePaymentProviders,
   useStoreStatus,
@@ -19,7 +18,6 @@ import { applyFormError } from "../lib/forms";
 import { QueryState } from "../components/ui/QueryState";
 import { PageContainer } from "../components/ui/PageContainer";
 import { Field } from "../components/forms/Field";
-import { formatIDR } from "../lib/format";
 import { cn } from "../lib/utils";
 import {
   checkoutSchema,
@@ -71,7 +69,6 @@ function CheckoutPage() {
     error,
     refetch,
   } = useCart(!!refreshToken);
-  const { data: zones } = useDeliveryZones();
   const { data: me } = useMe(!!refreshToken);
   const emailUnverified =
     me && "emailVerified" in me && me.emailVerified === false;
@@ -80,8 +77,9 @@ function CheckoutPage() {
   const { data: providersData } = usePaymentProviders();
   const providers = providersData?.providers ?? ["manual"];
   const { data: storeStatus } = useStoreStatus();
-  const deliveryOn = storeStatus?.deliveryEnabled !== false;
   const verificationOn = storeStatus?.requireEmailVerification !== false;
+  const pickupLocation = storeStatus?.pickupLocation || null;
+  const pickupHours = storeStatus?.pickupHours || null;
   const [paymentMethod, setPaymentMethod] = useState<string | null>(null);
   const [checkoutPaused, setCheckoutPaused] = useState(false);
 
@@ -96,24 +94,9 @@ function CheckoutPage() {
 
   const form = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues: { shippingMethod: "pickup" },
   });
-  const shippingMethod = form.watch("shippingMethod");
 
-  useEffect(() => {
-    if (!deliveryOn && shippingMethod !== "pickup") {
-      form.setValue("shippingMethod", "pickup");
-    }
-  }, [deliveryOn, shippingMethod, form]);
-
-  const activeZones = (zones ?? []).filter((zone) => zone.isActive);
-  const selectedZone = activeZones.find(
-    (zone) => zone.id === form.watch("deliveryZoneId"),
-  );
   const subtotal = typeof cart?.subtotal === "number" ? cart.subtotal : 0;
-  const shippingFee =
-    shippingMethod === "delivery" ? (selectedZone?.fee ?? 0) : 0;
-  const total = subtotal + shippingFee;
 
   const onSubmit = form.handleSubmit((values) => {
     const voucherCode = values.voucherCode?.trim().toUpperCase();
@@ -123,7 +106,8 @@ function CheckoutPage() {
     }
     checkout.mutate(
       {
-        ...values,
+        shippingMethod: "pickup",
+        note: values.note?.trim() || undefined,
         voucherCode: voucherCode ? voucherCode : undefined,
         paymentMethod,
         idempotencyKey: crypto.randomUUID(),
@@ -187,36 +171,12 @@ function CheckoutPage() {
             }
             if (
               err.status === 400 &&
-              backend.includes(
-                "That delivery zone does not exist or is not active",
-              )
-            ) {
-              form.setError("root", {
-                message: friendlyError(err, {
-                  400: "Zona pengirimannya berubah, pilih ulang ya",
-                }),
-              });
-              return;
-            }
-            if (
-              err.status === 400 &&
               backend.includes("Payment method") &&
               backend.includes("is not available")
             ) {
               form.setError("root", {
                 message: friendlyError(err, {
                   400: "Cara bayar itu lagi tidak aktif, pilih yang lain ya",
-                }),
-              });
-              return;
-            }
-            if (
-              err.status === 400 &&
-              backend.includes("Delivery is turned off")
-            ) {
-              form.setError("root", {
-                message: friendlyError(err, {
-                  400: "Pengiriman lagi tutup, pilih ambil di counter dulu ya",
                 }),
               });
               return;
@@ -235,22 +195,9 @@ function CheckoutPage() {
             });
             return;
           }
-          applyFormError(
-            form,
-            err,
-            new Set([
-              "shippingMethod",
-              "deliveryZoneId",
-              "recipientName",
-              "recipientPhone",
-              "address",
-              "note",
-              "voucherCode",
-            ]),
-            {
-              403: "Emailmu belum terverifikasi, cek inbox buat tautannya lalu coba lagi ya",
-            },
-          );
+          applyFormError(form, err, new Set(["note", "voucherCode"]), {
+            403: "Emailmu belum terverifikasi, cek inbox buat tautannya lalu coba lagi ya",
+          });
         },
       },
     );
@@ -325,101 +272,26 @@ function CheckoutPage() {
             transition={{ duration: 0.6, delay: 0.1, ease: EASE }}
             className="flex flex-col gap-6"
           >
-            <div>
-              <p className="text-xs font-bold tracking-[0.2em] text-muted-foreground uppercase">
-                Cara penerimaan
+            <div className="border border-volt/50 bg-volt/5 p-4">
+              <p className="text-xs font-bold tracking-[0.2em] text-volt uppercase">
+                Pengambilan pesanan
               </p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ["pickup", "Ambil di counter", "Gratis"],
-                    ...(deliveryOn
-                      ? [["delivery", "Diantar", "Sesuai zona"] as const]
-                      : []),
-                  ] as const
-                ).map(([value, label, hint]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => form.setValue("shippingMethod", value)}
-                    className={cn(
-                      "border p-4 text-left transition-colors",
-                      shippingMethod === value
-                        ? "border-volt bg-volt/10"
-                        : "border-border hover:border-muted-foreground",
-                    )}
-                  >
-                    <p className="font-display tracking-wide uppercase">
-                      {label}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-                  </button>
-                ))}
-              </div>
-              {!deliveryOn && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Pengiriman lagi tutup sementara, jadi semua pesanan diambil di
-                  counter dulu ya
+              <p className="mt-1.5 font-display text-lg tracking-wide uppercase">
+                Ambil langsung di counter (Gratis)
+              </p>
+              {pickupLocation && (
+                <p className="mt-1 text-sm text-foreground">{pickupLocation}</p>
+              )}
+              {pickupHours && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {pickupHours}
                 </p>
               )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Kode pengambilan otomatis muncul di halaman pesanan setelah
+                pembayaran dikonfirmasi
+              </p>
             </div>
-
-            {shippingMethod === "delivery" && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                transition={{ duration: 0.4, ease: EASE }}
-                className="flex flex-col gap-4 overflow-hidden"
-              >
-                <Field
-                  label="Zona pengiriman"
-                  error={form.formState.errors.deliveryZoneId?.message}
-                >
-                  <select
-                    className={inputClass}
-                    {...form.register("deliveryZoneId")}
-                  >
-                    <option value="">Pilih zona…</option>
-                    {activeZones.map((zone) => (
-                      <option key={zone.id} value={zone.id}>
-                        {zone.name} — {formatIDR(zone.fee)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field
-                  label="Nama penerima"
-                  error={form.formState.errors.recipientName?.message}
-                >
-                  <input
-                    autoComplete="name"
-                    className={inputClass}
-                    {...form.register("recipientName")}
-                  />
-                </Field>
-                <Field
-                  label="Nomor HP"
-                  error={form.formState.errors.recipientPhone?.message}
-                >
-                  <input
-                    type="tel"
-                    autoComplete="tel"
-                    className={inputClass}
-                    {...form.register("recipientPhone")}
-                  />
-                </Field>
-                <Field
-                  label="Alamat lengkap"
-                  error={form.formState.errors.address?.message}
-                >
-                  <textarea
-                    rows={3}
-                    className={inputClass}
-                    {...form.register("address")}
-                  />
-                </Field>
-              </motion.div>
-            )}
 
             <Field
               label="Catatan (opsional)"
@@ -461,9 +333,7 @@ function CheckoutPage() {
           <OrderSummary
             items={items}
             subtotal={subtotal}
-            shippingMethod={shippingMethod}
-            shippingFee={shippingFee}
-            total={total}
+            total={subtotal}
             isPending={checkout.isPending}
             submitDisabled={
               checkout.isPending ||

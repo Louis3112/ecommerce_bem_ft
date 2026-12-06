@@ -485,11 +485,16 @@ function buildSummarySheet(
   }
   currentRow += 1;
 
-  // Reconciliation lines: Voucher Discount, Shipping Fee, Gateway Fee (if any), Net Omzet.
+  // Reconciliation lines: Voucher Discount, plus legacy Shipping/Gateway Fees only when non-zero.
   const reconLines: Array<{ label: string; amount: number }> = [
     { label: 'Potongan Voucher', amount: -input.totals.discountAmount },
-    { label: 'Ongkir', amount: input.totals.shippingFee },
   ];
+  if (input.totals.shippingFee > 0) {
+    reconLines.push({
+      label: 'Ongkir',
+      amount: input.totals.shippingFee,
+    });
+  }
   if (input.totals.gatewayFee > 0) {
     reconLines.push({
       label: 'Biaya Layanan Gateway',
@@ -665,7 +670,7 @@ function buildDetailSheet(
     pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1 },
   });
 
-  sheet.mergeCells('A1:L1');
+  sheet.mergeCells('A1:K1');
   const titleCell = sheet.getCell('A1');
   titleCell.value = `DETAIL TRANSAKSI (${formatPeriodTitle(input.window.startDate, input.window.endDate)})${input.detailTruncated ? ` — Menampilkan ${DETAIL_ROW_LIMIT} pesanan terbaru` : ''}`;
   titleCell.font = { name: REPORT_FONT, size: 12, bold: true };
@@ -683,10 +688,9 @@ function buildDetailSheet(
     'Metode Bayar',
     'Subtotal',
     'Diskon',
-    'Ongkir',
     'Total',
   ];
-  styleHeaderRow(headerRow, 12);
+  styleHeaderRow(headerRow, 11);
 
   let rowIdx = 3;
   for (const order of input.detailRows) {
@@ -706,7 +710,6 @@ function buildDetailSheet(
       order.paymentMethod,
       order.subtotal,
       order.discountAmount,
-      order.shippingFee,
       order.total,
     ];
     row.height = 20;
@@ -716,11 +719,11 @@ function buildDetailSheet(
     row.getCell(4).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(5).alignment = { horizontal: 'center', vertical: 'middle' };
     row.getCell(8).alignment = { horizontal: 'center', vertical: 'middle' };
-    for (const col of [9, 10, 11, 12]) {
+    for (const col of [9, 10, 11]) {
       row.getCell(col).alignment = { horizontal: 'right', vertical: 'middle' };
       row.getCell(col).numFmt = IDR_NUM_FMT;
     }
-    for (let col = 1; col <= 12; col += 1) {
+    for (let col = 1; col <= 11; col += 1) {
       row.getCell(col).border = THIN_BORDER;
     }
     rowIdx += 1;
@@ -736,7 +739,6 @@ function buildDetailSheet(
     { width: 28 },
     { width: 14 },
     { width: 16 },
-    { width: 14 },
     { width: 14 },
     { width: 18 },
   ];

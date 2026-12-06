@@ -109,16 +109,6 @@ describe('Orders (e2e)', () => {
         : req.set('idempotency-key', idempotencyKey);
     };
 
-    const createZone = async (admin: string, fee = 15000) => {
-      const response = await request(server())
-        .post('/admin/delivery-zones')
-        .set('authorization', `Bearer ${admin}`)
-        .send({ name: 'Dalam kampus', fee })
-        .expect(HttpStatus.CREATED);
-
-      return response.body.data as { id: string; name: string; fee: number };
-    };
-
     const stockOf = async (variantId: string): Promise<number> => {
       const [row] = await testApp.db
         .select({ stock: productVariants.stock })
@@ -177,40 +167,19 @@ describe('Orders (e2e)', () => {
       expect(await stockOf(variantId)).toBe(5);
     });
 
-    it('adds the zone fee for delivery and snapshots the zone name', async () => {
+    it('rejects delivery checkout and exposes no delivery-zones routes', async () => {
       const { admin, auth } = await prepare();
-      const zone = await createZone(admin, 15000);
 
-      const response = await checkout(auth, {
-        shippingMethod: 'delivery',
-        deliveryZoneId: zone.id,
-        recipientName: 'Ayu Pratiwi',
-        recipientPhone: '081234567890',
-        address: 'Gedung A1, Jalan Ketintang, Surabaya',
-      }).expect(HttpStatus.CREATED);
-
-      expect(response.body.data).toMatchObject({
-        shippingMethod: 'delivery',
-        deliveryZoneName: 'Dalam kampus',
-        shippingFee: 15000,
-        subtotal: 298000,
-        total: 313000,
-      });
-    });
-
-    it('requires the delivery details when the method is delivery', async () => {
-      const { auth } = await prepare();
-
-      const response = await checkout(auth, {
-        shippingMethod: 'delivery',
-      }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
-      const fields = response.body.error.details.map(
-        (detail: { field: string }) => detail.field,
+      await checkout(auth, { shippingMethod: 'delivery' }).expect(
+        HttpStatus.UNPROCESSABLE_ENTITY,
       );
-
-      expect(fields).toEqual(
-        expect.arrayContaining(['deliveryZoneId', 'recipientName', 'address']),
-      );
+      await request(server())
+        .get('/delivery-zones')
+        .expect(HttpStatus.NOT_FOUND);
+      await request(server())
+        .get('/admin/delivery-zones')
+        .set('authorization', `Bearer ${admin}`)
+        .expect(HttpStatus.NOT_FOUND);
     });
 
     it('refuses checkout with an empty cart', async () => {
@@ -585,51 +554,6 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.FORBIDDEN);
     });
 
-    it('offers only active zones publicly and refuses an inactive one at checkout', async () => {
-      const { admin, auth } = await prepare();
-      const zone = await createZone(admin, 5000);
-      const adminAuth = `Bearer ${admin}`;
-
-      const publicZones = await request(server())
-        .get('/delivery-zones')
-        .expect(HttpStatus.OK);
-
-      expect(publicZones.body.data).toEqual([
-        expect.objectContaining({
-          name: 'Dalam kampus',
-          fee: 5000,
-          isActive: true,
-        }),
-      ]);
-
-      await request(server())
-        .patch(`/admin/delivery-zones/${zone.id}`)
-        .set('authorization', adminAuth)
-        .send({ isActive: false })
-        .expect(HttpStatus.OK);
-
-      expect(
-        (await request(server()).get('/delivery-zones')).body.data,
-      ).toEqual([]);
-
-      const refused = await checkout(auth, {
-        shippingMethod: 'delivery',
-        deliveryZoneId: zone.id,
-        recipientName: 'Ayu',
-        recipientPhone: '081234567890',
-        address: 'Jalan Ketintang',
-      }).expect(HttpStatus.BAD_REQUEST);
-
-      expect(refused.body.error.message).toBe(
-        'That delivery zone does not exist or is not active',
-      );
-
-      await request(server())
-        .delete(`/admin/delivery-zones/${zone.id}`)
-        .set('authorization', adminAuth)
-        .expect(HttpStatus.NO_CONTENT);
-    });
-
     it('mails the buyer when they cancel their own order', async () => {
       const send = vi
         .spyOn(MailService.prototype, 'send')
@@ -805,7 +729,6 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
-        deliveryEnabled: true,
         requireEmailVerification: true,
         manualEnabled: true,
         manualBankName: 'BCA',
@@ -828,7 +751,6 @@ describe('Orders (e2e)', () => {
         passwordResetTtlMinutes: 60,
         paymentProviders: ['manual'],
         checkoutEnabled: true,
-        deliveryEnabled: true,
         requireEmailVerification: true,
         manualEnabled: true,
       });
@@ -1248,37 +1170,19 @@ describe('Orders (e2e)', () => {
         .expect(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     });
 
-    it('mints a pickup code at confirmation for pickup, not delivery', async () => {
+    it('mints a pickup code at confirmation and emails it to the buyer', async () => {
       const send = vi
         .spyOn(MailService.prototype, 'send')
         .mockResolvedValue(undefined);
-      const { admin, auth, variantId } = await prepare({
+      const { admin, auth } = await prepare({
         stock: 9,
         quantity: 2,
       });
       const adminAuth = `Bearer ${admin}`;
-      const zone = await createZone(admin, 15000);
 
       const pickup = (await checkout(auth).expect(HttpStatus.CREATED)).body
         .data;
       expect(pickup.pickupCode).toBeNull();
-
-      // Checkout empties the cart, so the delivery order needs a refill.
-      await request(server())
-        .post('/cart/items')
-        .set('authorization', auth)
-        .send({ variantId, quantity: 2 })
-        .expect(HttpStatus.OK);
-
-      const delivery = (
-        await checkout(auth, {
-          shippingMethod: 'delivery',
-          deliveryZoneId: zone.id,
-          recipientName: 'Ayu Pratiwi',
-          recipientPhone: '081234567890',
-          address: 'Gedung A1, Jalan Ketintang, Surabaya',
-        }).expect(HttpStatus.CREATED)
-      ).body.data;
 
       send.mockClear();
 
@@ -1299,15 +1203,6 @@ describe('Orders (e2e)', () => {
           call[0].subject.includes('dikonfirmasi'),
       )?.[0];
       expect(pickupMail?.text).toContain(confirmedPickup.pickupCode);
-
-      const confirmedDelivery = (
-        await request(server())
-          .post(`/admin/orders/${delivery.id}/confirm-payment`)
-          .set('authorization', adminAuth)
-          .expect(HttpStatus.OK)
-      ).body.data;
-
-      expect(confirmedDelivery.pickupCode).toBeNull();
 
       send.mockRestore();
     });
@@ -2354,8 +2249,8 @@ describe('Orders (e2e)', () => {
       expect(summary.getCell('C6').value).toBe(6);
       expect(summary.getCell('D6').value).toBe('');
       expect(summary.getCell('E6').value).toBe(760_000);
-      // Row 9: Total Omzet = 760k
-      expect(summary.getCell('E9').value).toBe(760_000);
+      // Row 8: Total Omzet = 760k (Ongkir row omitted when 0)
+      expect(summary.getCell('E8').value).toBe(760_000);
 
       // Pre-Order only filter
       const poOnlyRes = await request(server())

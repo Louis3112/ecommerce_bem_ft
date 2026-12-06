@@ -6,12 +6,10 @@ import type { components } from "../schema";
 type ProductListParams = PathQuery<"/products">;
 type ProductListData = components["schemas"]["ProductSummaryDto"][];
 type ProductDetailData = components["schemas"]["ProductDetailDto"];
-type ZoneListData = components["schemas"]["DeliveryZoneDto"][];
 
 export const catalogKeys = {
   list: (params?: ProductListParams) => ["products", params ?? {}] as const,
   detail: (slug: string) => ["products", slug] as const,
-  zones: ["delivery-zones"] as const,
 };
 
 export function useProducts(params?: ProductListParams) {
@@ -34,13 +32,5 @@ export function useProduct(slug: string) {
       ),
     enabled: slug.length > 0,
     staleTime: 60_000,
-  });
-}
-
-export function useDeliveryZones() {
-  return useQuery({
-    queryKey: catalogKeys.zones,
-    queryFn: () => unwrap<ZoneListData>(api.GET("/delivery-zones")),
-    staleTime: 300_000,
   });
 }

@@ -32,36 +32,36 @@ const SCOPE_OPTIONS: {
   label: string;
   hint: string;
 }[] = [
-    {
-      value: "paid_all",
-      label: "Semua yang sudah terbayar (LPJ / Omzet)",
-      hint: "Semua pesanan yang sudah dibayar, diproses, dan selesai (terhitung dari tanggal bayar)",
-    },
-    {
-      value: "completed",
-      label: "Selesai saja",
-      hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
-    },
-    {
-      value: "pending_payment",
-      label: "Menunggu bayar",
-      hint: "Untuk follow-up penagihan, bukan perhitungan omzet realisasi (tanggal pesan)",
-    },
-    {
-      value: "all",
-      label: "Semua status (audit log)",
-      hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
-    },
-  ];
+  {
+    value: "paid_all",
+    label: "Semua yang sudah terbayar (LPJ / Omzet)",
+    hint: "Semua pesanan yang sudah dibayar, diproses, dan selesai (terhitung dari tanggal bayar)",
+  },
+  {
+    value: "completed",
+    label: "Selesai saja",
+    hint: "Khusus pesanan yang sudah diterima pembeli (terhitung dari tanggal bayar)",
+  },
+  {
+    value: "pending_payment",
+    label: "Menunggu bayar",
+    hint: "Untuk follow-up penagihan, bukan perhitungan omzet realisasi (tanggal pesan)",
+  },
+  {
+    value: "all",
+    label: "Semua status (audit log)",
+    hint: "Sheet detail memuat semua status, tapi ringkasan omzet tetap khusus terbayar",
+  },
+];
 
 const SALE_TYPE_OPTIONS: {
   value: "all" | ReportSaleType;
   label: string;
 }[] = [
-    { value: "all", label: "Semua" },
-    { value: "ready_stock", label: "Ready Stock" },
-    { value: "preorder", label: "Pre-Order" },
-  ];
+  { value: "all", label: "Semua" },
+  { value: "ready_stock", label: "Ready Stock" },
+  { value: "preorder", label: "Pre-Order" },
+];
 
 function reportErrorMessage(err: unknown): string {
   if (err instanceof Error) {
@@ -272,8 +272,8 @@ export function OrderReportDialog({
             <li>
               <strong className="text-foreground">Ringkasan Pemesanan:</strong>{" "}
               rekap item, tipe (Ready Stock / PO), jumlah pcs, harga satuan,
-              potongan voucher, ongkir, total omzet, plus tanggal & nama
-              pencetak otomatis
+              potongan voucher, total omzet, plus tanggal & nama pencetak
+              otomatis
             </li>
             <li>
               <strong className="text-foreground">Rekap Varian:</strong> rincian

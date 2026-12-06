@@ -6,7 +6,6 @@ import { cn } from "../../../lib/utils";
 import type { components } from "../../../lib/api/schema";
 
 export type Category = components["schemas"]["CategoryDto"];
-export type DeliveryZone = components["schemas"]["DeliveryZoneDto"];
 export type Voucher = components["schemas"]["VoucherDto"];
 
 export const LABEL =

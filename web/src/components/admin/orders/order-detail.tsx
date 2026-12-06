@@ -239,10 +239,12 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                   </dd>
                 </div>
               )}
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Ongkir</dt>
-                <dd className="font-bold">{formatIDR(data.shippingFee)}</dd>
-              </div>
+              {data.shippingFee > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Ongkir</dt>
+                  <dd className="font-bold">{formatIDR(data.shippingFee)}</dd>
+                </div>
+              )}
               {data.gatewayFee > 0 && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-muted-foreground">Biaya layanan</dt>
@@ -260,15 +262,8 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
 
           <div className="flex flex-col gap-1.5 text-sm">
             <p>
-              <span className="text-muted-foreground">Pengiriman: </span>
-              <span className="font-bold">
-                {data.shippingMethod === "pickup"
-                  ? "Ambil di counter"
-                  : "Diantar"}
-                {asLabel(data.deliveryZoneName)
-                  ? ` — ${asLabel(data.deliveryZoneName)}`
-                  : ""}
-              </span>
+              <span className="text-muted-foreground">Pengambilan: </span>
+              <span className="font-bold">Ambil di counter</span>
             </p>
             {asLabel(data.pickupCode) && (
               <p>

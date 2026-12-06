@@ -116,8 +116,7 @@ export function OrderDetail({ id }: { id: string }) {
   const pickupCode = asLabel(data.pickupCode);
   const pickupLocation = storeStatus?.pickupLocation || null;
   const pickupHours = storeStatus?.pickupHours || null;
-  const showPickupInfo =
-    data.shippingMethod === "pickup" && Boolean(pickupLocation || pickupHours);
+  const showPickupInfo = Boolean(pickupLocation || pickupHours);
   const receiptUrl = asLabel(data.receiptUrl);
   const isManual = data.paymentMethod === "manual";
 

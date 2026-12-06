@@ -6,7 +6,6 @@ import { DATABASE } from '@/platform/database/database.tokens.js';
 import { ApiException } from '@/shared/http/exception.js';
 import {
   CHECKOUT_ENABLED_KEY,
-  DELIVERY_ENABLED_KEY,
   MANUAL_ACCOUNT_NAME_KEY,
   MANUAL_ACCOUNT_NUMBER_KEY,
   MANUAL_BANK_NAME_KEY,
@@ -54,16 +53,6 @@ export class SettingsService {
 
   async setCheckoutEnabled(enabled: boolean): Promise<boolean> {
     await this.setRaw(CHECKOUT_ENABLED_KEY, String(enabled));
-
-    return enabled;
-  }
-
-  async deliveryEnabled(): Promise<boolean> {
-    return parseCheckoutEnabled(await this.getRaw(DELIVERY_ENABLED_KEY));
-  }
-
-  async setDeliveryEnabled(enabled: boolean): Promise<boolean> {
-    await this.setRaw(DELIVERY_ENABLED_KEY, String(enabled));
 
     return enabled;
   }
@@ -228,7 +217,6 @@ export class SettingsService {
       passwordResetTtlMinutes?: number;
       paymentProviders?: string[];
       checkoutEnabled?: boolean;
-      deliveryEnabled?: boolean;
       requireEmailVerification?: boolean;
       manualEnabled?: boolean;
       manualBankName?: string;
@@ -253,10 +241,6 @@ export class SettingsService {
         'password_reset_ttl_minutes',
         body.passwordResetTtlMinutes,
       );
-    }
-
-    if (body.deliveryEnabled !== undefined) {
-      await this.setDeliveryEnabled(body.deliveryEnabled);
     }
 
     if (body.requireEmailVerification !== undefined) {

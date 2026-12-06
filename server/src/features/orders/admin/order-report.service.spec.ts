@@ -113,9 +113,9 @@ describe('OrderReportService helpers', () => {
         orderCount: 10,
         subtotal: 10_250_000,
         discountAmount: 50_000,
-        shippingFee: 100_000,
+        shippingFee: 0,
         gatewayFee: 0,
-        total: 10_300_000,
+        total: 10_200_000,
       },
       detailRows: [
         {
@@ -124,13 +124,13 @@ describe('OrderReportService helpers', () => {
           saleTypes: ['preorder'],
           buyerName: 'Budi',
           buyerEmail: 'budi@example.com',
-          shippingMethod: 'delivery',
+          shippingMethod: 'pickup',
           paymentMethod: 'manual',
           subtotal: 10_250_000,
           discountAmount: 50_000,
           voucherCode: 'HEMAT50',
-          shippingFee: 100_000,
-          total: 10_300_000,
+          shippingFee: 0,
+          total: 10_200_000,
           paidAt: new Date('2026-12-10T03:00:00.000Z'),
           createdAt: new Date('2026-12-10T02:00:00.000Z'),
         },
@@ -158,12 +158,11 @@ describe('OrderReportService helpers', () => {
     expect(summary.getCell('C5').value).toBe(100);
     expect(summary.getCell('D5').value).toBe('');
     expect(summary.getCell('E5').value).toBe(10_250_000);
-    // Reconciliation lines: Voucher (-50k), Ongkir (+100k), Total Omzet (10.3M).
+    // Reconciliation lines: Voucher (-50k), Total Omzet (10.2M); Ongkir omitted when 0.
     expect(summary.getCell('E6').value).toBe(-50_000);
-    expect(summary.getCell('E7').value).toBe(100_000);
-    expect(summary.getCell('E8').value).toBe(10_300_000);
+    expect(summary.getCell('E7').value).toBe(10_200_000);
     // Audit footer & font
     expect(summary.getCell('A1').font?.name).toBe('Aptos Narrow');
-    expect(summary.getCell('A11').text).toContain('Louis Nathan');
+    expect(summary.getCell('A10').text).toContain('Louis Nathan');
   });
 });
