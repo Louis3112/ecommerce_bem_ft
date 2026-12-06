@@ -33,6 +33,8 @@ function AdminOrders() {
   const orders: OrderSummary[] = Array.isArray(list.data) ? list.data : [];
   const activeLabel =
     STATUSES.find((entry) => entry.value === status)?.label ?? status;
+  const showPaidAt =
+    status === "paid" || status === "processing" || status === "completed";
 
   const selectStatus = (next: OrderStatus) => {
     setStatus(next);
@@ -104,7 +106,12 @@ function AdminOrders() {
         skeleton="table"
       >
         <div className="mt-6 overflow-x-auto border border-border bg-card">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table
+            className={cn(
+              "w-full text-left text-sm",
+              showPaidAt ? "min-w-[880px]" : "min-w-[760px]",
+            )}
+          >
             <thead>
               <tr className="text-[11px] font-bold tracking-[0.15em] text-muted-foreground uppercase">
                 <th scope="col" className="px-4 py-3">
@@ -122,6 +129,11 @@ function AdminOrders() {
                 <th scope="col" className="px-4 py-3 whitespace-nowrap">
                   Tanggal Pemesanan
                 </th>
+                {showPaidAt && (
+                  <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                    Tanggal Pembayaran
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -159,10 +171,18 @@ function AdminOrders() {
                       <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
                         {formatDateTime(order.createdAt)}
                       </td>
+                      {showPaidAt && (
+                        <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                          {order.paidAt ? formatDateTime(order.paidAt) : "-"}
+                        </td>
+                      )}
                     </tr>
                     {selected && (
                       <tr className="border-t border-border bg-muted/20">
-                        <td colSpan={5} className="px-4 py-5 sm:px-6">
+                        <td
+                          colSpan={showPaidAt ? 6 : 5}
+                          className="px-4 py-5 sm:px-6"
+                        >
                           <OrderDetail order={order} />
                         </td>
                       </tr>

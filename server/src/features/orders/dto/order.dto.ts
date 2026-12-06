@@ -307,6 +307,12 @@ export class OrderSummaryDto {
   @ApiProperty({ example: 303000 })
   total: number;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '2026-09-21T10:05:00.000Z',
+  })
+  paidAt: string | null;
+
   @ApiProperty({ example: '2026-09-21T10:00:00.000Z' })
   createdAt: string;
 }
