@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUp, Clock, Mail, MapPin } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useStoreStatus } from "../../lib/api/hooks";
 import { useShowGuestLinks } from "../../lib/auth/guest";
 import { useToasts } from "../ui/Toasts";
 
@@ -75,9 +76,16 @@ const FOOTER_SOCIALS = [
   },
 ];
 
+const DEFAULT_PICKUP_LOCATION = "Kampus 1 Ketintang, Surabaya 60231";
+const DEFAULT_PICKUP_HOURS = "Senin–Jumat 09.00–16.00";
+
 export function Footer() {
   const showGuestLinks = useShowGuestLinks();
+  const { data: storeStatus } = useStoreStatus();
   const year = new Date().getFullYear();
+  const pickupLocation =
+    storeStatus?.pickupLocation?.trim() || DEFAULT_PICKUP_LOCATION;
+  const pickupHours = storeStatus?.pickupHours?.trim() || DEFAULT_PICKUP_HOURS;
 
   return (
     <footer className="border-t border-border bg-background">
@@ -118,7 +126,7 @@ export function Footer() {
             >
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-volt" />
               <span>
-                Kampus 1 Ketintang, Surabaya 60231
+                {pickupLocation}
                 <span className="block text-xs text-muted-foreground/70 transition-colors group-hover:text-volt">
                   Buka di Google Maps
                 </span>
@@ -128,9 +136,7 @@ export function Footer() {
               <Clock className="mt-0.5 h-4 w-4 shrink-0 text-volt" />
               <span>
                 Jam counter{" "}
-                <span className="font-mono whitespace-nowrap text-foreground">
-                  Senin–Jumat 09.00–16.00
-                </span>
+                <span className="font-mono text-foreground">{pickupHours}</span>
               </span>
             </p>
             <a

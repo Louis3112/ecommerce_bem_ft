@@ -1,8 +1,7 @@
 # Requirements Checklist — SIMBA
 
-Turunan lengkap dari `prd.md` v1.3 (Final). Setiap baris adalah satu requirement
-dari PRD, dengan status penerapan pada kode per 2026-11-16 (branch
-`feat/simba-backlog-alignment`).
+Turunan lengkap dari `prd.md` v1.4 (Final). Setiap baris adalah satu requirement
+dari PRD, dengan status penerapan pada kode per 2026-12-06.
 
 **Legenda**
 
@@ -11,8 +10,8 @@ dari PRD, dengan status penerapan pada kode per 2026-11-16 (branch
 - `[ ] ⏸` — ditunda oleh PRD sendiri (fase berikutnya).
 - `[ ] ⚠` — sebagian diterapkan; keterangan menyebutkan bagian yang belum ada.
 
-Ringkasan: 155 baris requirement — 126 diterapkan, 20 ditunda PRD, 2 sebagian
-(UR-19, FR-06), dan 7 belum (NFR yang butuh pengukuran/UAT, NFR-11 HTTPS,
+Ringkasan (§1–§6): 152 baris requirement — 132 diterapkan, 10 ditunda PRD, 2 sebagian
+(UR-19, FR-06), dan 8 belum (NFR yang butuh pengukuran/UAT, NFR-11 HTTPS,
 serta AC-17 yang bergantung pada NFR).
 
 ---
@@ -27,7 +26,7 @@ serta AC-17 yang bergantung pada NFR).
 - [x] **UR-04** Melihat detail dan kombinasi varian. `GET /products/:slug`, halaman `/products/$slug` (warna, ukuran, model).
 - [x] **UR-05** Menambahkan beberapa produk ke keranjang. `POST /cart/items`, halaman `/cart`.
 - [x] **UR-06** Checkout untuk memperoleh invoice. `POST /orders` → `INV-YYYYMM-####`.
-- [x] **UR-07** Membayar via Pakasir (QRIS/VA) atau transfer manual. `payment_link` Pakasir + unggah bukti transfer.
+- [x] **UR-07** Membayar via Pakasir (QRIS/VA) atau transfer manual/QRIS. `payment_link` Pakasir + pratinjau & tombol kirim bukti pembayaran dengan indikator status verifikasi admin.
 - [x] **UR-08** Melihat status pembayaran, pesanan, dan riwayat seluruh pesanan. `GET /orders` (filter status), halaman `/orders`.
 - [x] **UR-09** Mendapat kode pengambilan setelah pembayaran berhasil (pickup). Kode 6 karakter diterbitkan saat konfirmasi pembayaran.
 
@@ -36,11 +35,11 @@ serta AC-17 yang bergantung pada NFR).
 - [x] **UR-10** Menambahkan produk. `POST /admin/products`, halaman `/admin/products`.
 - [x] **UR-11** Mengubah informasi produk dan varian. `PATCH /admin/products/:id`, `PATCH /admin/products/:id/variants/:variantId`.
 - [x] **UR-12** Mengatur stok setiap kombinasi varian. Stok per varian (tabel `product_variants`).
-- [ ] ⏸ **UR-13** Mengatur kuota dan periode Pre-order. Ditunda bersama skema Pre-order.
-- [x] **UR-14** Melihat dan memeriksa pesanan. `GET /admin/orders`, halaman `/admin/orders`.
-- [x] **UR-15** Memeriksa kode pengambilan untuk validasi penyerahan. `POST /admin/orders/verify-pickup`.
-- [ ] ⏸ **UR-16** Melihat laporan penjualan dan omzet. Dashboard ditunda.
-- [x] **UR-17** Mengekspor laporan (saat ini CSV). `GET /admin/orders/export` (`text/csv`, cap 5000 baris).
+- [x] **UR-13** Mengatur produk Pre-order beserta jendela periode aktif dan catatan estimasinya (tanpa batasan kuota; migrasi `0020`).
+- [x] **UR-14** Melihat dan memeriksa pesanan. `GET /admin/orders`, halaman `/admin/orders` (dengan kolom Tanggal Pemesanan, Tanggal Pembayaran pada tab terbayar, dan ikon expand detail).
+- [x] **UR-15** Memeriksa kode pengambilan untuk validasi penyerahan. `POST /admin/orders/verify-pickup` (atomik untuk status `paid` dan `processing` dengan normalisasi input).
+- [ ] ⏸ **UR-16** Melihat dashboard visualisasi laporan penjualan dan omzet. Dashboard grafik ditunda (laporan Excel 3 sheet sudah tersedia).
+- [x] **UR-17** Mengekspor laporan transaksi 3 sheet dalam format Excel (XLSX). `GET /admin/orders/report` (font Aptos Narrow, filter periode/status/jenis penjualan; tombol CSV dihapus dari UI admin).
 
 ### 1.3 Super Admin
 
@@ -86,8 +85,8 @@ Ketentuan tambahan §6.1:
 - [x] **FR-14** Admin dapat mengelola varian dan kombinasi varian (warna, ukuran, model).
 - [x] **FR-15** Admin dapat mengelola stok setiap kombinasi varian.
 - [x] **FR-16** Admin dapat menonaktifkan produk tanpa menghapus riwayat transaksi (status `archived`, snapshot pesanan tetap).
-- [ ] ⏸ **FR-17** Membedakan pengelolaan Ready Stock dan Pre-order. Ditunda.
-- [ ] ⏸ **FR-18** Pengaturan kuota dan periode Pre-order. Ditunda.
+- [x] **FR-17** Membedakan pengelolaan Ready Stock dan Pre-order (`sale_type`), termasuk pencegahan keranjang campuran.
+- [x] **FR-18** Pengaturan periode aktif (`preorder_starts_at`, `preorder_ends_at`) dan catatan estimasi (`preorder_note`) Pre-order tanpa batasan kuota.
 
 Ketentuan model inventaris §6.3:
 
@@ -100,7 +99,7 @@ Ketentuan model inventaris §6.3:
 - [x] **FR-19** Menambahkan produk dan varian ke keranjang.
 - [x] **FR-20** Mengubah kuantitas item keranjang. `PATCH /cart/items/:variantId`.
 - [x] **FR-21** Menghapus item dari keranjang. `DELETE /cart/items/:variantId`, `DELETE /cart`.
-- [x] **FR-22** Menghitung subtotal dan total transaksi (subtotal, diskon, ongkir, biaya gateway).
+- [x] **FR-22** Menghitung subtotal dan total transaksi (subtotal, diskon, biaya gateway; ongkir tidak digunakan karena pickup-only).
 - [x] **FR-23** Beberapa item dalam satu transaksi.
 - [x] **FR-24** Validasi ketersediaan stok sebelum checkout.
 - [x] **FR-25** Membuat pesanan dan invoice setelah checkout dikonfirmasi.
@@ -110,7 +109,7 @@ Ketentuan model inventaris §6.3:
 - [x] **FR-26** Memeriksa stok saat checkout sebagai peringatan dini (tanpa menahan stok).
 - [x] **FR-27** Mengurangi stok secara atomik saat pembayaran dikonfirmasi.
 - [x] **FR-28** Menolak konfirmasi pembayaran bila stok kurang, menyebutkan SKU yang kurang.
-- [x] **FR-29** Tidak mengizinkan pembatalan setelah pembayaran (tidak ada stok yang perlu dikembalikan). Pembatalan dibatasi ke `pending_payment`; jalur restore stok dihapus.
+- [x] **FR-29** Pembatalan pesanan oleh admin pada `pending_payment`, `paid`, dan `processing` (restock *ready stock* secara atomik, hapus `pickupCode`, dan pertahankan `paidAt`/bukti untuk refund; `completed` tetap ditolak; pembeli hanya boleh membatalkan `pending_payment`).
 - [x] **FR-30** Konsistensi stok pada transaksi bersamaan (transaksi DB + guard `stock >= quantity`).
 
 ### 2.6 Pembayaran
@@ -124,7 +123,7 @@ Ketentuan model inventaris §6.3:
 - [x] **FR-37** Membatalkan pesanan otomatis bila tidak dibayar dalam batas waktu (default 24 jam, konfigurabel; sweep tiap 15 menit).
 - [x] **FR-38** Melepaskan pesanan kedaluwarsa tanpa stok yang di-hold (model tanpa reservasi).
 - [x] **FR-39** Kode pengambilan hanya diterbitkan setelah pembayaran terverifikasi.
-- [x] **FR-40** Transfer manual dengan unggah bukti transfer. `POST /orders/:id/receipt`.
+- [x] **FR-40** Transfer manual/QRIS dengan pratinjau bukti, tombol kirim bukti pembayaran, dan indikator status verifikasi admin. `POST /orders/:id/receipt`.
 
 ### 2.7 Pelacakan Pesanan dan Pengambilan
 
@@ -132,20 +131,20 @@ Ketentuan model inventaris §6.3:
 - [x] **FR-42** Kode pengambilan unik global, format 6 karakter, khusus pickup (UNIQUE constraint + retry pada tabrakan).
 - [x] **FR-43** Menampilkan kode pengambilan kepada pembeli.
 - [x] **FR-44** Admin dapat memeriksa kode pengambilan.
-- [x] **FR-45** Mencegah kode yang sama menyelesaikan lebih dari satu serah terima (guard `status = paid` → `completed`).
-- [x] **FR-46** Mencatat penyelesaian pengambilan merchandise.
+- [x] **FR-45** Mencegah kode yang sama menyelesaikan lebih dari satu serah terima (guard atomik `status IN ('paid', 'processing')` → `completed`).
+- [x] **FR-46** Mencatat penyelesaian pengambilan merchandise secara atomik pada `paid` maupun `processing` dengan normalisasi nomor pesanan dan kode ambil.
 - [x] Status pesanan sesuai implementasi: `pending_payment` → `paid` → `processing` → `completed`, plus `cancelled`.
 
 ### 2.8 Dashboard dan Pelaporan
 
-- [ ] ⏸ **FR-47** Dashboard administratif.
-- [ ] ⏸ **FR-48** Statistik omzet.
-- [ ] ⏸ **FR-49** Jumlah item terjual.
-- [ ] ⏸ **FR-50** Rekapitulasi pesanan.
+- [ ] ⏸ **FR-47** Dashboard visualisasi administratif.
+- [ ] ⏸ **FR-48** Statistik omzet pada dashboard.
+- [ ] ⏸ **FR-49** Jumlah item terjual pada dashboard.
+- [x] **FR-50** Rekapitulasi pesanan dan varian produksi (Sheet 1 & Sheet 2 laporan Excel 3 sheet).
 - [ ] ⏸ **FR-51** Rekapitulasi per periode kepengurusan.
-- [ ] ⏸ **FR-52** Ekspor laporan XLSX.
-- [x] **FR-53** Ekspor laporan CSV (sudah tersedia).
-- [ ] ⏸ Definisi omzet `completed` + subtotal barang saja, dan pengecualian stok/modal/pengeluaran — belum ada kodenya karena dashboard ditunda.
+- [x] **FR-52** Ekspor laporan Excel (XLSX) 3 sheet via `GET /admin/orders/report` (filter periode, cakupan status, jenis penjualan; indeks `orders_status_paid_idx`).
+- [x] **FR-53** Fokus unduhan laporan UI admin ke format Excel (XLSX); tombol unduh CSV dihapus dari UI admin.
+- [x] Realisasi pendapatan laporan Excel mendukung cakupan `paid_all` dan `completed` berbasis `paid_at` (cash basis), dan tidak mencakup stok tambahan, modal, maupun pengeluaran.
 
 ---
 
@@ -165,12 +164,12 @@ Ketentuan model inventaris §6.3:
 - [x] **BR-12** Callback berulang tidak memproses pembayaran/pengurangan stok lebih dari sekali.
 - [x] **BR-13** Kode pengambilan hanya setelah pembayaran terverifikasi.
 - [x] **BR-14** Kode pengambilan unik global, satu kali penyelesaian serah terima.
-- [x] **BR-15** Pickup langsung atau delivery internal tanpa ekspedisi eksternal (zona + ongkir).
+- [x] **BR-15** Pengambilan merchandise khusus langsung di counter (pickup-only; endpoint dan UI delivery/zona pengiriman dihapus).
 - [x] **BR-16** Produk yang tidak dijual dinonaktifkan agar riwayat transaksi terjaga.
 - [x] **BR-17** Hak akses administratif sesuai peran.
-- [x] **BR-18** Pembatalan hanya sebelum pembayaran (`pending_payment`).
-- [x] **BR-19** Pesanan yang sudah dibayar tidak dapat dibatalkan (semua jalur: pembeli, admin, sweep).
-- [x] **BR-20** Lokasi dan jam operasional pengambilan dapat diatur admin (`pickup_location`, `pickup_hours`, tampil di `GET /store/status` dan halaman pesanan pickup).
+- [x] **BR-18** Pembeli hanya dapat membatalkan pesanan sendiri sebelum pembayaran (`pending_payment`).
+- [x] **BR-19** Admin dapat membatalkan pesanan `pending_payment`, `paid`, maupun `processing` dengan alasan wajib (restock *ready stock* atomik, kode ambil dihapus, `paidAt`/bukti disimpan untuk refund manual); status `completed` tidak dapat dibatalkan.
+- [x] **BR-20** Lokasi dan jam operasional pengambilan dapat diatur admin (`pickup_location`, `pickup_hours`, tampil di `GET /store/status`, footer, checkout, dan detail pesanan; cache langsung di-invalidate saat disimpan).
 - [x] **BR-21** Pesanan kedaluwarsa yang tetap menerima pembayaran tetap dibatalkan; dana ditangani manual (refund), tidak ada auto-confirm. Diuji e2e.
 
 ---
@@ -195,12 +194,12 @@ Ketentuan model inventaris §6.3:
 ## 5. Data Requirements (§10)
 
 - [x] **User** — id, email, nama, password hash, googleId, role, status verifikasi email, status nonaktif.
-- [x] **Product** — id, nama, deskripsi, kategori, foto, status (`draft`/`published`/`archived`).
+- [x] **Product** — id, nama, deskripsi, kategori, foto, status (`draft`/`published`/`archived`), `saleType` (`ready_stock`/`preorder`), jendela & catatan Pre-order.
 - [x] **Product Variant** — id produk, sku, warna, ukuran, model, harga, stok.
 - [x] **Cart** — user, item produk, kuantitas.
-- [x] **Order** — id, pembeli, total, metode pengiriman, alamat, voucher, ongkir, biaya gateway, waktu dibuat, batas pembayaran, status, bukti transfer, referensi pembayaran, kode pengambilan unik global.
-- [x] **Order Item** — pesanan, produk, varian, kuantitas, harga saat transaksi (plus snapshot ukuran/warna/model/SKU).
-- [x] **Delivery Zone** — nama zona, ongkir, status aktif.
+- [x] **Order** — id, pembeli, total, voucher, biaya gateway, waktu dibuat, waktu dibayar (`paidAt`), batas pembayaran, status, bukti transfer, waktu unggah bukti (`receiptUploadedAt`), referensi pembayaran, kode pengambilan unik global.
+- [x] **Order Item** — pesanan, produk, varian, jenis penjualan (`saleType`), kuantitas, harga saat transaksi (plus snapshot ukuran/warna/model/SKU).
+- [x] **Delivery Zone** *(dorman)* — tabel dipertahankan dorman di basis data demi integritas historis; seluruh endpoint dan UI pengiriman dihapus.
 - [x] **Voucher** — kode, jenis diskon, minimal subtotal, batas pakai, masa berlaku.
 - [x] **Idempotency Key** — user, kunci, id pesanan, kedaluwarsa.
 - [x] **Email Verification Token** — user, hash token, status pakai, kedaluwarsa.
@@ -228,9 +227,9 @@ Ketentuan model inventaris §6.3:
 - [x] 10. Stok berkurang konsisten dan atomik saat pembayaran dikonfirmasi, termasuk saat bersamaan.
 - [x] 11. Pembayaran berhasil menghasilkan satu kode pengambilan unik global (pickup).
 - [x] 12. Admin dapat memeriksa kode dan menyelesaikan serah terima.
-- [x] 13. Admin dapat mengelola produk, varian, dan stok (Pre-order ditunda).
-- [ ] ⏸ 14. Dashboard omzet, item terjual, dan rekap pesanan. Ditunda.
-- [x] 15. Admin dapat mengekspor laporan CSV (XLSX ditunda).
+- [x] 13. Admin dapat mengelola produk, varian, stok, serta produk Pre-order beserta jendela periode aktifnya.
+- [ ] ⏸ 14. Dashboard visualisasi omzet, item terjual, dan rekap pesanan. Ditunda.
+- [x] 15. Admin dapat mengekspor laporan Excel (XLSX) 3 sheet berdasarkan periode, status, dan jenis penjualan.
 - [x] 16. RBAC diterapkan: Super Admin (ubah role, hapus admin, setting toko) dan Admin (operasional + setting toko).
 - [ ] 17. Seluruh NFR telah diuji sesuai kriteria verifikasinya. Sebagian NFR (performa, usability, kompatibilitas, coverage) masih menunggu pengukuran/UAT — lihat §4.
 
@@ -238,11 +237,11 @@ Ketentuan model inventaris §6.3:
 
 ## 7. Ditunda (ringkasan §3.2, §15)
 
-- [ ] ⏸ Pre-order: kuota + periode (FR-17, FR-18, UR-13).
-- [ ] ⏸ Dashboard omzet, item terjual, rekap pesanan, rekap per periode, ekspor XLSX (FR-47 — FR-52, UR-16).
+- [ ] ⏸ Pre-order berbasis kuota terbatas (skema Pre-order berbasis periode aktif tanpa kuota sudah diterapkan: UR-13, FR-17, FR-18).
+- [ ] ⏸ Dashboard visualisasi grafik omzet, item terjual, dan rekap per periode kepengurusan (FR-47 — FR-49, FR-51, UR-16; laporan Excel XLSX 3 sheet FR-50 & FR-52 sudah diterapkan).
 - [ ] ⏸ `Board Period`, `Admin Ownership`, `Activity Log` (§10).
-- Di luar scope tetap: pembayaran tunai di tempat, validasi KTP/KTM, pencatatan stok tambahan/modal/pengeluaran, pembatalan setelah `paid`.
-- Delivery internal (zona + ongkir) sudah **di dalam** scope dan diterapkan.
+- Di luar scope tetap: pengiriman delivery/zona ongkir (counter pickup-only), pembayaran tunai di tempat, validasi KTP/KTM, pencatatan stok tambahan/modal/pengeluaran, pembatalan pada status `completed`.
+- Pembatalan pesanan pada status `paid` dan `processing` kini **di dalam** scope (khusus admin, dengan restock *ready stock* atomik dan refund manual).
 
 ## 8. Future Work
 
