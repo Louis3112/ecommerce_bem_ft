@@ -32,6 +32,7 @@ export const PRODUCT_SALE_TYPES: ProductSaleType[] = [
   'preorder',
 ];
 export const PRODUCT_SORTS = [
+  'position',
   'newest',
   'name',
   'price_asc',
@@ -145,6 +146,15 @@ export class CreateProductDto {
   basePrice: number;
 
   @ApiPropertyOptional({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+
+  @ApiPropertyOptional({
     example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
     description: 'Category id, from GET /categories',
   })
@@ -241,6 +251,15 @@ export class UpdateProductDto {
   basePrice?: number;
 
   @ApiPropertyOptional({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  position?: number;
+
+  @ApiPropertyOptional({
     example: '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
     nullable: true,
     description: 'Pass null to clear the category',
@@ -335,6 +354,23 @@ export class UpdateVariantDto {
   @Min(0)
   @IsOptional()
   position?: number;
+}
+
+export class ReorderProductsDto {
+  @ApiProperty({
+    type: [String],
+    description:
+      'Product ids in desired display order (index becomes position; any remaining products keep their relative order after them)',
+    example: [
+      '05f1c0b7-2f4a-4b8e-9c1d-7a3e5f2b8c40',
+      '4c7e2b91-0d5a-4f3c-9e8b-2a6d1f0c7b35',
+    ],
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  productIds: string[];
 }
 
 export class ReorderVariantsDto {
@@ -474,7 +510,7 @@ export class ProductQueryDto extends PaginationQueryDto {
   @IsOptional()
   size?: string;
 
-  @ApiPropertyOptional({ enum: PRODUCT_SORTS, default: 'newest' })
+  @ApiPropertyOptional({ enum: PRODUCT_SORTS, default: 'position' })
   @IsEnum(PRODUCT_SORTS)
   @IsOptional()
   sort?: ProductSort;
@@ -553,6 +589,12 @@ export class ProductSummaryDto {
   name: string;
 
   @ApiProperty({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  position: number;
+
+  @ApiProperty({
     description:
       'Cheapest buyable price, so a "from" label needs no client maths',
     example: 149000,
@@ -608,6 +650,12 @@ export class ProductDetailDto {
 
   @ApiProperty({ example: 'Faculty Hoodie' })
   name: string;
+
+  @ApiProperty({
+    example: 0,
+    description: 'Display priority order; smaller values appear first',
+  })
+  position: number;
 
   @ApiPropertyOptional({
     nullable: true,

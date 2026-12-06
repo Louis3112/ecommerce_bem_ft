@@ -1,13 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { useAdminProducts } from "../lib/api/hooks";
+import { useAdminProducts, useReorderProducts } from "../lib/api/hooks";
 import { useIsAdmin } from "../lib/auth/guard";
+import { friendlyError } from "../lib/errors";
 import { QueryState } from "../components/ui/QueryState";
 import { Dialog } from "../components/ui/Dialog";
 import { Button } from "../components/ui/button";
+import { useToasts } from "../components/ui/Toasts";
 import { CreateProductForm } from "../components/admin/products/create-product-form";
+import { swapItems } from "../components/admin/products/draft";
 import { EditPanel } from "../components/admin/products/edit-panel";
 import { ProductRow } from "../components/admin/products/product-row";
+
+const ADMIN_PRODUCT_LIST_PARAMS = { sort: "position", perPage: 100 } as const;
 
 export const Route = createFileRoute("/admin/products")({
   component: AdminProducts,
@@ -15,12 +20,25 @@ export const Route = createFileRoute("/admin/products")({
 
 function AdminProducts() {
   const isAdmin = useIsAdmin();
-  const list = useAdminProducts(isAdmin);
+  const { push } = useToasts();
+  const list = useAdminProducts(isAdmin, ADMIN_PRODUCT_LIST_PARAMS);
+  const reorder = useReorderProducts(ADMIN_PRODUCT_LIST_PARAMS);
   const [createOpen, setCreateOpen] = useState(false);
   const [createDirty, setCreateDirty] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDirty, setEditDirty] = useState(false);
   const products = list.data ?? [];
+
+  const moveProduct = (index: number, delta: -1 | 1) => {
+    const next = swapItems(products, index, delta);
+    if (next === products) return;
+    reorder.mutate(
+      { productIds: next.map((item) => item.id) },
+      {
+        onError: (err) => push({ kind: "error", message: friendlyError(err) }),
+      },
+    );
+  };
 
   const closeCreate = () => {
     if (
@@ -65,7 +83,8 @@ function AdminProducts() {
             )}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Klik salah satu produk untuk ubah harga, varian, atau fotonya
+            Klik produk untuk ubah detail, atau pakai ↑ ↓ untuk atur urutan
+            tampil di beranda
           </p>
         </div>
         <Button
@@ -87,11 +106,15 @@ function AdminProducts() {
           skeleton="list"
         >
           <ul className="flex flex-col gap-2">
-            {products.map((product) => (
+            {products.map((product, index) => (
               <ProductRow
                 key={product.id}
                 product={product}
+                index={index}
+                total={products.length}
+                reordering={reorder.isPending}
                 onSelect={() => setEditingId(product.id)}
+                onMove={(delta) => moveProduct(index, delta)}
               />
             ))}
           </ul>

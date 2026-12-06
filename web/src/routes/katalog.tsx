@@ -21,6 +21,7 @@ export const Route = createFileRoute("/katalog")({
 
 const SORTS = [
   { value: "newest", label: "Terbaru" },
+  { value: "position", label: "Urutan Toko" },
   { value: "price_asc", label: "Termurah" },
   { value: "price_desc", label: "Termahal" },
   { value: "name", label: "Nama" },

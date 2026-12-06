@@ -43,6 +43,7 @@ export const products = pgTable(
     preorderEndsAt: timestamp('preorder_ends_at', { withTimezone: true }),
     preorderNote: varchar('preorder_note', { length: 300 }),
     basePrice: integer('base_price').notNull(),
+    position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -52,7 +53,13 @@ export const products = pgTable(
   },
   (table) => [
     index('products_status_created_idx').on(table.status, table.createdAt),
+    index('products_status_position_idx').on(
+      table.status,
+      table.position,
+      table.createdAt,
+    ),
     check('products_base_price_non_negative', sql`${table.basePrice} >= 0`),
+    check('products_position_non_negative', sql`${table.position} >= 0`),
     check(
       'products_preorder_window_valid',
       sql`${table.preorderStartsAt} is null or ${table.preorderEndsAt} is null or ${table.preorderEndsAt} > ${table.preorderStartsAt}`,
