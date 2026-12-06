@@ -41,6 +41,7 @@ import {
   CreateImageDto,
   CreateProductDto,
   CreateVariantDto,
+  ReorderProductsDto,
   ReorderVariantsDto,
   UpdateImageDto,
   UpdateProductDto,
@@ -91,6 +92,19 @@ export class AdminProductsController {
   @ApiStandardErrors()
   create(@Body() body: CreateProductDto): Promise<ProductDetailDto> {
     return this.admin.createProduct(body);
+  }
+
+  @Patch('reorder')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reorder products atomically',
+    description:
+      'Writes sequential 0..n-1 positions matching productIds order in a single transaction, normalizing legacy rows and controlling homepage display priority.',
+  })
+  @ApiNoContentResponse('Products reordered, no body is sent')
+  @ApiStandardErrors()
+  reorderProducts(@Body() body: ReorderProductsDto): Promise<void> {
+    return this.admin.reorderProducts(body.productIds);
   }
 
   @Patch(':id/bulk')

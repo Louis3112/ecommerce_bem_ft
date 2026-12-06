@@ -12,7 +12,7 @@ export function OneShot() {
   const reduced = useReducedMotion();
   const mobile = useIsMobile();
   const showGuestLinks = useShowGuestLinks();
-  const { data, isLoading } = useProducts({ sort: "newest" });
+  const { data, isLoading } = useProducts({ sort: "position" });
   const products = (data ?? []).slice(0, 4);
 
   // Static layout hides its goods section, so use it whenever there's nothing real to show.

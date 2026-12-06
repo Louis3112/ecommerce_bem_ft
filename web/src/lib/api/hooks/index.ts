@@ -56,6 +56,7 @@ export {
   useCreateProduct,
   useUpdateProduct,
   useSaveProductBulk,
+  useReorderProducts,
   useCreateVariant,
   useUpdateVariant,
   useReorderVariants,

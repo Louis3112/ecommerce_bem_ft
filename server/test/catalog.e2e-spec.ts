@@ -823,5 +823,64 @@ describe('Catalog (e2e)', () => {
         .send({ basePrice: 1000 })
         .expect(HttpStatus.NOT_FOUND);
     });
+
+    it('reorders products atomically and controls public position sort order', async () => {
+      const token = await adminToken();
+      const first = (
+        await createProduct(token, {
+          name: 'Workshirt Alpha',
+          position: 0,
+        }).expect(HttpStatus.CREATED)
+      ).body.data as { id: string; name: string };
+      const second = (
+        await createProduct(token, {
+          name: 'Hoodie Beta',
+          position: 0,
+        }).expect(HttpStatus.CREATED)
+      ).body.data as { id: string; name: string };
+      const third = (
+        await createProduct(token, {
+          name: 'Lanyard Gamma',
+          position: 0,
+        }).expect(HttpStatus.CREATED)
+      ).body.data as { id: string; name: string };
+
+      // Desired display priority: third, first, second.
+      await request(server())
+        .patch('/admin/products/reorder')
+        .set('authorization', `Bearer ${token}`)
+        .send({ productIds: [third.id, first.id, second.id] })
+        .expect(HttpStatus.NO_CONTENT);
+
+      const publicList = await request(server())
+        .get('/products?sort=position')
+        .expect(HttpStatus.OK);
+
+      expect(
+        publicList.body.data.map((item: { id: string; position: number }) => ({
+          id: item.id,
+          position: item.position,
+        })),
+      ).toEqual([
+        { id: third.id, position: 0 },
+        { id: first.id, position: 1 },
+        { id: second.id, position: 2 },
+      ]);
+
+      // Rejects duplicate or unknown product ids.
+      await request(server())
+        .patch('/admin/products/reorder')
+        .set('authorization', `Bearer ${token}`)
+        .send({ productIds: [first.id, first.id] })
+        .expect(HttpStatus.BAD_REQUEST);
+
+      await request(server())
+        .patch('/admin/products/reorder')
+        .set('authorization', `Bearer ${token}`)
+        .send({
+          productIds: [first.id, '2a3f1c9e-0000-4000-8000-000000000000'],
+        })
+        .expect(HttpStatus.BAD_REQUEST);
+    });
   });
 });
