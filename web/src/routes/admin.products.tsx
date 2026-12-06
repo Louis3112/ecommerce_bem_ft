@@ -5,6 +5,7 @@ import { useIsAdmin } from "../lib/auth/guard";
 import { friendlyError } from "../lib/errors";
 import { QueryState } from "../components/ui/QueryState";
 import { Dialog } from "../components/ui/Dialog";
+import { confirmAction } from "../components/ui/confirm";
 import { Button } from "../components/ui/button";
 import { useToasts } from "../components/ui/Toasts";
 import { CreateProductForm } from "../components/admin/products/create-product-form";
@@ -40,27 +41,27 @@ function AdminProducts() {
     );
   };
 
-  const closeCreate = () => {
-    if (
-      createDirty &&
-      !window.confirm(
-        "Ada isian produk baru yang belum disimpan. Tutup dan buang draft?",
-      )
-    ) {
-      return;
+  const closeCreate = async () => {
+    if (createDirty) {
+      const ok = await confirmAction({
+        title: "Buang draft produk?",
+        message: "Ada isian produk baru yang belum disimpan",
+        confirmLabel: "Buang draft",
+      });
+      if (!ok) return;
     }
     setCreateDirty(false);
     setCreateOpen(false);
   };
 
-  const closeEdit = () => {
-    if (
-      editDirty &&
-      !window.confirm(
-        "Ada perubahan produk yang belum disimpan. Tutup dan buang perubahan?",
-      )
-    ) {
-      return;
+  const closeEdit = async () => {
+    if (editDirty) {
+      const ok = await confirmAction({
+        title: "Buang perubahan?",
+        message: "Ada perubahan produk yang belum disimpan",
+        confirmLabel: "Buang perubahan",
+      });
+      if (!ok) return;
     }
     setEditDirty(false);
     setEditingId(null);
@@ -123,13 +124,13 @@ function AdminProducts() {
 
       <Dialog
         open={createOpen}
-        onClose={closeCreate}
+        onClose={() => void closeCreate()}
         eyebrow="Kelola"
         title="Produk baru"
         size="xl"
       >
         <CreateProductForm
-          onCancel={closeCreate}
+          onCancel={() => void closeCreate()}
           onDirtyChange={setCreateDirty}
           onCreated={() => {
             setCreateDirty(false);
@@ -140,7 +141,7 @@ function AdminProducts() {
 
       <Dialog
         open={editingId !== null}
-        onClose={closeEdit}
+        onClose={() => void closeEdit()}
         eyebrow="Kelola"
         title="Ubah produk"
         size="xl"

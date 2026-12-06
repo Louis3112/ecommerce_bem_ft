@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { CheckCheck, ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Dialog } from "../components/ui/Dialog";
 import { QueryState } from "../components/ui/QueryState";
 import { useToasts } from "../components/ui/Toasts";
 import { useAdminOrders, useProcessAllPaidOrders } from "../lib/api/hooks";
@@ -31,6 +32,7 @@ function AdminOrders() {
   const [status, setStatus] = useState<OrderStatus>("pending_payment");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [confirmProcessOpen, setConfirmProcessOpen] = useState(false);
   const list = useAdminOrders(isAdmin, { status });
   const processAllPaid = useProcessAllPaidOrders();
 
@@ -45,16 +47,10 @@ function AdminOrders() {
     setSelectedId(null);
   };
 
-  const handleProcessAllPaid = () => {
-    if (
-      !window.confirm(
-        "Pindahkan semua pesanan berstatus Sudah dibayar ke Diproses?",
-      )
-    ) {
-      return;
-    }
+  const handleConfirmProcessAll = () => {
     processAllPaid.mutate(undefined, {
       onSuccess: (result) => {
+        setConfirmProcessOpen(false);
         setSelectedId(null);
         push({
           kind: "success",
@@ -64,7 +60,10 @@ function AdminOrders() {
               : "Tidak ada pesanan yang perlu diproses",
         });
       },
-      onError: (err) => push({ kind: "error", message: friendlyError(err) }),
+      onError: (err) => {
+        setConfirmProcessOpen(false);
+        push({ kind: "error", message: friendlyError(err) });
+      },
     });
   };
 
@@ -129,7 +128,7 @@ function AdminOrders() {
             size="sm"
             variant="outline"
             disabled={processAllPaid.isPending}
-            onClick={handleProcessAllPaid}
+            onClick={() => setConfirmProcessOpen(true)}
             className="rounded-none border-volt text-xs font-bold tracking-widest text-volt uppercase hover:bg-volt hover:text-volt-foreground"
           >
             <CheckCheck className="size-4" strokeWidth={2.5} aria-hidden />
@@ -270,6 +269,42 @@ function AdminOrders() {
         open={reportOpen}
         onClose={() => setReportOpen(false)}
       />
+      <Dialog
+        open={confirmProcessOpen}
+        onClose={() => {
+          if (!processAllPaid.isPending) setConfirmProcessOpen(false);
+        }}
+        eyebrow="Konfirmasi"
+        title="Proses Semua Pesanan"
+        size="sm"
+      >
+        <p className="text-sm text-muted-foreground">
+          Semua pesanan berstatus 'Sudah dibayar' akan langsung dipindahkan ke
+          'Diproses'
+        </p>
+        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={processAllPaid.isPending}
+            onClick={() => setConfirmProcessOpen(false)}
+            className="rounded-none text-xs font-bold tracking-widest uppercase"
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={processAllPaid.isPending}
+            onClick={handleConfirmProcessAll}
+            className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
+          >
+            <CheckCheck className="size-4" strokeWidth={2.5} aria-hidden />
+            {processAllPaid.isPending ? "Memproses…" : "Ya, proses semua"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

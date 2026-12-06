@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/confirm";
 import { Input } from "../../ui/input";
 import { QueryState } from "../../ui/QueryState";
 import { useToasts } from "../../ui/Toasts";
@@ -77,12 +78,13 @@ function VoucherRow({ voucher }: { voucher: Voucher }) {
     );
   };
 
-  const remove = () => {
-    if (
-      !window.confirm(
-        `Hapus voucher "${voucher.code}"? Tindakan ini tidak bisa dibatalkan`,
-      )
-    ) {
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: `Hapus voucher ${voucher.code}?`,
+      message: "Tindakan ini tidak bisa dibatalkan",
+      confirmLabel: "Ya, hapus voucher",
+    });
+    if (!ok) {
       return;
     }
     deleteMut.mutate(undefined, {
