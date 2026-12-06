@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { QueryState } from "../components/ui/QueryState";
@@ -134,6 +134,9 @@ function AdminOrders() {
                     Tanggal Pembayaran
                   </th>
                 )}
+                <th scope="col" className="w-10 px-4 py-3 text-right">
+                  <span className="sr-only">Detail</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -144,7 +147,7 @@ function AdminOrders() {
                     <tr
                       onClick={() => setSelectedId(selected ? null : order.id)}
                       className={cn(
-                        "cursor-pointer border-t border-border transition-colors hover:bg-muted/30",
+                        "group cursor-pointer border-t border-border transition-colors hover:bg-muted/30",
                         selected && "bg-volt/10 hover:bg-volt/10",
                       )}
                     >
@@ -176,11 +179,36 @@ function AdminOrders() {
                           {order.paidAt ? formatDateTime(order.paidAt) : "-"}
                         </td>
                       )}
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          aria-expanded={selected}
+                          aria-label={
+                            selected
+                              ? `Tutup detail pesanan ${order.orderNumber}`
+                              : `Buka detail pesanan ${order.orderNumber}`
+                          }
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSelectedId(selected ? null : order.id);
+                          }}
+                          className="inline-flex items-center justify-center p-1 text-muted-foreground transition-colors group-hover:text-foreground"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "size-4 transition-transform duration-200",
+                              selected && "rotate-180 text-volt",
+                            )}
+                            strokeWidth={2.5}
+                            aria-hidden
+                          />
+                        </button>
+                      </td>
                     </tr>
                     {selected && (
                       <tr className="border-t border-border bg-muted/20">
                         <td
-                          colSpan={showPaidAt ? 6 : 5}
+                          colSpan={showPaidAt ? 7 : 6}
                           className="px-4 py-5 sm:px-6"
                         >
                           <OrderDetail order={order} />
