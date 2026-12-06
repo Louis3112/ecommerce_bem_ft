@@ -58,9 +58,20 @@ Watchtower and the `observe` services (OpenObserve and the OTel collector). Set 
   `@Roles('admin')` includes `super_admin`. Bootstrap the first super admin with the SQL in
   [server/README.md#roles](server/README.md#roles). Use `web/src/lib/auth/refresh.ts` to share
   concurrent refreshes: replaying a refresh token revokes that user's sessions.
-- Checkout checks variant stock without reserving it. Reuse `Idempotency-Key` on retries.
-  Payment confirmation deducts stock once, atomically, and issues a unique six-character code
-  for pickup. Only `pending_payment` orders can be cancelled, even by admins. The paid-cancellation
-  paragraph in `server/README.md` is stale; `server/test/orders.e2e-spec.ts` covers the transitions.
+- Checkout checks variant stock without reserving it and enforces counter pickup-only (`POST /orders`
+  rejects `delivery`; `/delivery-zones` endpoints are removed while the DB table and legacy shipping
+  columns remain dormant). Reuse `Idempotency-Key` on retries. Pre-order products (`saleType: 'preorder'`)
+  allow unlimited checkout at `stock = 0` during their active window, reject mixed carts with ready-stock
+  items, and never consume or restore warehouse stock.
+- Payment confirmation deducts ready-stock inventory once, atomically, and issues a unique six-character
+  pickup code. Buyers may cancel only `pending_payment` orders; admins may cancel `pending_payment`,
+  `paid`, and `processing` orders (paid/processing cancellations atomically restore ready-stock quantities,
+  clear `pickupCode`, and preserve `paidAt` and paid receipts for refund auditing; `completed` orders
+  cannot be cancelled). `POST /admin/orders/verify-pickup` atomically completes both `paid` and
+  `processing` pickup orders with case/whitespace-normalized inputs. `server/test/orders.e2e-spec.ts`
+  covers the transitions.
 - The 15-minute expiry sweep reads the unpaid window from `SettingsService`; the database overrides
-  `UNPAID_ORDER_TTL_HOURS`. Pickup location and hours are also admin-editable settings.
+  `UNPAID_ORDER_TTL_HOURS`. Pickup location and hours are admin-editable settings exposed via
+  `GET /store/status` and rendered in the footer, checkout, and buyer order details (`useUpdateSettings`
+  invalidates `store/status` and `payments/providers`). `GET /admin/orders/report` generates the 3-sheet
+  `.xlsx` report (Aptos Narrow, indexed by `orders_status_paid_idx`); the admin UI exposes Excel only.
