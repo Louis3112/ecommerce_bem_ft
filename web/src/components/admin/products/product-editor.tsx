@@ -348,6 +348,13 @@ export function ProductEditor({
                 </option>
               ))}
             </select>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {status === "draft"
+                ? "Draft: produk tidak ditampilkan secara umum ke customer (hanya terlihat di panel admin)."
+                : status === "published"
+                  ? "Aktif: produk tampil di katalog dan dapat dipesan customer."
+                  : "Diarsipkan: produk disembunyikan dari katalog tanpa menghapus riwayat pesanan."}
+            </p>
           </div>
           <div>
             <label className={LABEL} htmlFor="edit-category">

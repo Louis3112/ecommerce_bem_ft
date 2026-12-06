@@ -139,15 +139,15 @@ export function CreateProductForm({
       const inlineImages =
         !hasFiles && draftPhotos.length > 0
           ? draftPhotos
-              .filter(
-                (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
-                  photo.kind === "url",
-              )
-              .map((photo, index) => ({
-                url: photo.url,
-                position: index,
-                ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
-              }))
+            .filter(
+              (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
+                photo.kind === "url",
+            )
+            .map((photo, index) => ({
+              url: photo.url,
+              position: index,
+              ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
+            }))
           : undefined;
 
       const preorderStartsAt =
@@ -281,7 +281,7 @@ export function CreateProductForm({
             </select>
           </div>
           <div>
-            <span className={LABEL}>Status awal</span>
+            <span className={LABEL}>Status</span>
             <div className="flex gap-2">
               {(["draft", "published"] as const).map((option) => (
                 <button
@@ -296,10 +296,15 @@ export function CreateProductForm({
                       : "border-border text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {option === "draft" ? "Konsep" : "Langsung aktif"}
+                  {option === "draft" ? "Draft" : "Publish"}
                 </button>
               ))}
             </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {status === "draft"
+                ? "Draft: produk belum ditampilkan secara umum dan belum dapat dipesan customer (hanya terlihat di panel admin)."
+                : "Publish: produk langsung tampil di katalog dan dapat dipesan customer."}
+            </p>
           </div>
           <div className="sm:col-span-2">
             <span className={LABEL}>Tipe penjualan</span>
