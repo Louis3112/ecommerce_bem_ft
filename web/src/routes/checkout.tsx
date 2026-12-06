@@ -117,8 +117,8 @@ function CheckoutPage() {
           const action = order.paymentAction;
           const link =
             action !== null &&
-            typeof action === "object" &&
-            typeof action.paymentLink === "string"
+              typeof action === "object" &&
+              typeof action.paymentLink === "string"
               ? action.paymentLink
               : null;
           if (link !== null && /^https?:\/\//.test(link)) {
@@ -277,7 +277,7 @@ function CheckoutPage() {
                 Pengambilan pesanan
               </p>
               <p className="mt-1.5 font-display text-lg tracking-wide uppercase">
-                Ambil langsung di counter (Gratis)
+                Ambil langsung di counter
               </p>
               {pickupLocation && (
                 <p className="mt-1 text-sm text-foreground">{pickupLocation}</p>

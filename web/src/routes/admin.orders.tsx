@@ -119,8 +119,8 @@ function AdminOrders() {
                 <th scope="col" className="px-4 py-3">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3">
-                  Tanggal
+                <th scope="col" className="px-4 py-3 whitespace-nowrap">
+                  Tanggal Pemesanan
                 </th>
               </tr>
             </thead>

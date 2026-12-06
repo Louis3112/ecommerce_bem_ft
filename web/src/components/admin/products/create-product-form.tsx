@@ -139,15 +139,15 @@ export function CreateProductForm({
       const inlineImages =
         !hasFiles && draftPhotos.length > 0
           ? draftPhotos
-              .filter(
-                (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
-                  photo.kind === "url",
-              )
-              .map((photo, index) => ({
-                url: photo.url,
-                position: index,
-                ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
-              }))
+            .filter(
+              (photo): photo is Extract<DraftPhoto, { kind: "url" }> =>
+                photo.kind === "url",
+            )
+            .map((photo, index) => ({
+              url: photo.url,
+              position: index,
+              ...(photo.alt.trim() ? { alt: photo.alt.trim() } : {}),
+            }))
           : undefined;
 
       const preorderStartsAt =
