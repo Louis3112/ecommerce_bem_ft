@@ -53,12 +53,12 @@ const MONTHS_SHORT_ID = [
 const SCOPE_LABELS: Record<OrderReportScope, string> = {
   paid_all: 'Semua Terbayar (Sudah Dibayar, Diproses, Selesai)',
   completed: 'Selesai Saja',
-  pending_payment: 'Menunggu Bayar (Belum Realisasi)',
+  pending_payment: 'Menunggu Pembayaran (Belum Realisasi)',
   all: 'Semua Status (Detail Lengkap; Ringkasan Khusus Terbayar)',
 };
 
 const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  pending_payment: 'Menunggu Bayar',
+  pending_payment: 'Menunggu Pembayaran',
   paid: 'Sudah Dibayar',
   processing: 'Diproses',
   completed: 'Selesai',
@@ -367,7 +367,7 @@ function buildSummarySheet(
     const noteCell = sheet.getCell(`A${currentRow}`);
     noteCell.value =
       input.scope === 'pending_payment'
-        ? 'CATATAN: Laporan ini hanya memuat pesanan Menunggu Bayar (BUKAN omzet realisasi).'
+        ? 'CATATAN: Laporan ini hanya memuat pesanan menunggu pembayaran (BUKAN omzet realisasi).'
         : 'CATATAN: Ringkasan item & omzet hanya menghitung pesanan terbayar. Lihat sheet "Detail Transaksi" untuk seluruh status.';
     noteCell.fill = WARN_FILL;
     noteCell.font = {
@@ -523,7 +523,7 @@ function buildSummarySheet(
   const omzetRow = sheet.getRow(currentRow);
   omzetRow.getCell(1).value =
     input.scope === 'pending_payment'
-      ? 'Estimasi Total Menunggu Bayar'
+      ? 'Estimasi Total Menunggu Pembayaran'
       : 'Total Omzet (Kas Masuk)';
   omzetRow.getCell(1).alignment = { horizontal: 'center', vertical: 'middle' };
   omzetRow.getCell(5).value = input.totals.total;

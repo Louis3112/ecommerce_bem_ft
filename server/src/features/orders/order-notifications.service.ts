@@ -93,7 +93,9 @@ export class OrderNotificationsService {
     });
   }
 
-  async statusChanged(order: OrderDto): Promise<void> {
+  async statusChanged(
+    order: Pick<OrderDto, 'orderNumber' | 'buyerEmail' | 'status'>,
+  ): Promise<void> {
     if (order.buyerEmail === null) {
       return;
     }
@@ -104,7 +106,7 @@ export class OrderNotificationsService {
       text: [
         `${order.orderNumber} kini berstatus ${STATUS_ID[order.status]}.`,
         '',
-        this.fulfilment(order),
+        this.fulfilment(),
       ].join('\n'),
     });
   }
@@ -194,7 +196,7 @@ export class OrderNotificationsService {
     ];
   }
 
-  private fulfilment(_order: OrderDto): string {
+  private fulfilment(_order?: OrderDto): string {
     return 'Ambil di toko fakultas. Kami akan memberi tahu saat pesananmu siap.';
   }
 

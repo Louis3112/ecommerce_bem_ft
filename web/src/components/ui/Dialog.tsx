@@ -6,6 +6,7 @@ import { cn } from "../../lib/utils";
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const SIZE_CLASS = {
+  sm: "max-w-md",
   md: "max-w-2xl",
   xl: "max-w-4xl",
 } as const;

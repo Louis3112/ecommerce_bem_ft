@@ -104,6 +104,14 @@ export class UpdateOrderStatusDto {
   status: OrderStatus;
 }
 
+export class BulkProcessOrdersResultDto {
+  @ApiProperty({
+    example: 12,
+    description: 'Number of paid orders moved atomically to processing',
+  })
+  processedCount: number;
+}
+
 export class VerifyPickupDto {
   @ApiProperty({ example: 'INV-202609-0001' })
   @IsString()

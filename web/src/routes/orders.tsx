@@ -20,7 +20,7 @@ export const Route = createFileRoute("/orders")({
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 const STATUS_LABELS: Record<string, string> = {
-  pending_payment: "Menunggu bayar",
+  pending_payment: "Menunggu pembayaran",
   paid: "Sudah dibayar",
   processing: "Diproses",
   completed: "Selesai",
@@ -37,7 +37,7 @@ const STATUS_STYLES: Record<string, string> = {
 
 const FILTER_TABS: { value: OrderStatusFilter | "all"; label: string }[] = [
   { value: "all", label: "Semua" },
-  { value: "pending_payment", label: "Menunggu bayar" },
+  { value: "pending_payment", label: "Menunggu pembayaran" },
   { value: "paid", label: "Sudah dibayar" },
   { value: "processing", label: "Diproses" },
   { value: "completed", label: "Selesai" },
