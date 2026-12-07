@@ -100,7 +100,7 @@ export class OrdersAdminService {
     @Inject(DATABASE) readonly db: Database,
     private readonly ordersService: OrdersService,
     private readonly notifications: OrderNotificationsService,
-  ) { }
+  ) {}
 
   async list(
     query: AdminOrderQueryDto,
@@ -413,8 +413,8 @@ export class OrdersAdminService {
       const flipped =
         confirmed.shippingMethod === 'pickup'
           ? await withUniquePickupCode((pickupCode) =>
-            tx.transaction(() => flip(pickupCode)),
-          )
+              tx.transaction(() => flip(pickupCode)),
+            )
           : await flip();
 
       if (flipped.length === 0) {

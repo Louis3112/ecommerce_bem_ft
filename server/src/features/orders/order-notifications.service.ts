@@ -35,7 +35,7 @@ export class OrderNotificationsService {
   constructor(
     private readonly mail: MailService,
     private readonly config: ConfigService,
-  ) { }
+  ) {}
 
   async orderPlaced(order: OrderDto): Promise<void> {
     if (order.buyerEmail !== null) {
@@ -184,8 +184,8 @@ export class OrderNotificationsService {
       ...(order.discountAmount === 0
         ? []
         : [
-          `Diskon${order.voucherCode ? ` (${order.voucherCode})` : ''}: -${RUPIAH.format(order.discountAmount)}`,
-        ]),
+            `Diskon${order.voucherCode ? ` (${order.voucherCode})` : ''}: -${RUPIAH.format(order.discountAmount)}`,
+          ]),
       ...(order.shippingFee === 0
         ? []
         : [`Ongkir: ${RUPIAH.format(order.shippingFee)}`]),

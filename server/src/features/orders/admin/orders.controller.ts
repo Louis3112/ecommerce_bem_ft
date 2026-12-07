@@ -43,7 +43,7 @@ export class AdminOrdersController {
   constructor(
     private readonly orders: OrdersAdminService,
     private readonly reports: OrderReportService,
-  ) { }
+  ) {}
 
   @Get('orders/report')
   @ApiOperation({
