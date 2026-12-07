@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
-import { ChevronDown, FileSpreadsheet } from "lucide-react";
+import { CheckCheck, ChevronDown, FileSpreadsheet } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Dialog } from "../components/ui/Dialog";
 import { QueryState } from "../components/ui/QueryState";
-import { useAdminOrders } from "../lib/api/hooks";
+import { useToasts } from "../components/ui/Toasts";
+import { useAdminOrders, useProcessAllPaidOrders } from "../lib/api/hooks";
 import { useIsAdmin } from "../lib/auth/guard";
+import { friendlyError } from "../lib/errors";
 import { formatDateTime, formatIDR } from "../lib/format";
 import { cn } from "../lib/utils";
 import { OrderDetail } from "../components/admin/orders/order-detail";
@@ -25,10 +28,13 @@ export const Route = createFileRoute("/admin/orders")({
 
 function AdminOrders() {
   const isAdmin = useIsAdmin();
+  const { push } = useToasts();
   const [status, setStatus] = useState<OrderStatus>("pending_payment");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [confirmProcessOpen, setConfirmProcessOpen] = useState(false);
   const list = useAdminOrders(isAdmin, { status });
+  const processAllPaid = useProcessAllPaidOrders();
 
   const orders: OrderSummary[] = Array.isArray(list.data) ? list.data : [];
   const activeLabel =
@@ -39,6 +45,26 @@ function AdminOrders() {
   const selectStatus = (next: OrderStatus) => {
     setStatus(next);
     setSelectedId(null);
+  };
+
+  const handleConfirmProcessAll = () => {
+    processAllPaid.mutate(undefined, {
+      onSuccess: (result) => {
+        setConfirmProcessOpen(false);
+        setSelectedId(null);
+        push({
+          kind: "success",
+          message:
+            result.processedCount > 0
+              ? `${result.processedCount} pesanan mulai diproses`
+              : "Tidak ada pesanan yang perlu diproses",
+        });
+      },
+      onError: (err) => {
+        setConfirmProcessOpen(false);
+        push({ kind: "error", message: friendlyError(err) });
+      },
+    });
   };
 
   return (
@@ -69,31 +95,46 @@ function AdminOrders() {
         </div>
       </div>
 
-      <div
-        className="mt-6 flex flex-wrap gap-2"
-        role="tablist"
-        aria-label="Saring status pesanan"
-      >
-        {STATUSES.map((entry) => {
-          const active = entry.value === status;
-          return (
-            <button
-              key={entry.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => selectStatus(entry.value)}
-              className={cn(
-                "border px-4 py-2 text-[11px] font-bold tracking-[0.15em] uppercase transition-colors",
-                active
-                  ? "border-volt bg-volt text-volt-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {entry.label}
-            </button>
-          );
-        })}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Saring status pesanan"
+        >
+          {STATUSES.map((entry) => {
+            const active = entry.value === status;
+            return (
+              <button
+                key={entry.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => selectStatus(entry.value)}
+                className={cn(
+                  "border px-4 py-2 text-[11px] font-bold tracking-[0.15em] uppercase transition-colors",
+                  active
+                    ? "border-volt bg-volt text-volt-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {entry.label}
+              </button>
+            );
+          })}
+        </div>
+        {status === "paid" && orders.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={processAllPaid.isPending}
+            onClick={() => setConfirmProcessOpen(true)}
+            className="rounded-none border-volt text-xs font-bold tracking-widest text-volt uppercase hover:bg-volt hover:text-volt-foreground"
+          >
+            <CheckCheck className="size-4" strokeWidth={2.5} aria-hidden />
+            {processAllPaid.isPending ? "Memproses…" : "Proses semua"}
+          </Button>
+        )}
       </div>
 
       <QueryState
@@ -228,6 +269,42 @@ function AdminOrders() {
         open={reportOpen}
         onClose={() => setReportOpen(false)}
       />
+      <Dialog
+        open={confirmProcessOpen}
+        onClose={() => {
+          if (!processAllPaid.isPending) setConfirmProcessOpen(false);
+        }}
+        eyebrow="Konfirmasi"
+        title="Proses Semua Pesanan"
+        size="sm"
+      >
+        <p className="text-sm text-muted-foreground">
+          Semua pesanan berstatus 'Sudah dibayar' akan langsung dipindahkan ke
+          'Diproses'
+        </p>
+        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={processAllPaid.isPending}
+            onClick={() => setConfirmProcessOpen(false)}
+            className="rounded-none text-xs font-bold tracking-widest uppercase"
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={processAllPaid.isPending}
+            onClick={handleConfirmProcessAll}
+            className="rounded-none bg-volt text-xs font-bold tracking-widest text-volt-foreground uppercase hover:bg-volt/90"
+          >
+            <CheckCheck className="size-4" strokeWidth={2.5} aria-hidden />
+            {processAllPaid.isPending ? "Memproses…" : "Ya, proses semua"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

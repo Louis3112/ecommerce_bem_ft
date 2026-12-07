@@ -7,6 +7,7 @@ import { adminKeys, useAdminMutation, type AdminOrdersQuery } from "./shared";
 type AdminOrderItem = components["schemas"]["OrderSummaryDto"];
 type AdminOrderList = AdminOrderItem[];
 type AdminOrderDetail = components["schemas"]["OrderDto"];
+type BulkProcessResult = components["schemas"]["BulkProcessOrdersResultDto"];
 type UpdateStatusBody = PathBody<"/admin/orders/{id}/status", "patch">;
 type VerifyPickupBody = PathBody<"/admin/orders/verify-pickup", "post">;
 
@@ -66,5 +67,11 @@ export function useCancelOrderAdmin(id: string) {
 export function useVerifyPickup() {
   return useAdminMutation((body: VerifyPickupBody) =>
     unwrap(api.POST("/admin/orders/verify-pickup", { body })),
+  );
+}
+
+export function useProcessAllPaidOrders() {
+  return useAdminMutation(() =>
+    unwrap<BulkProcessResult>(api.POST("/admin/orders/process-all-paid")),
   );
 }

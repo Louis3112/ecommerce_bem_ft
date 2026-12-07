@@ -1,5 +1,6 @@
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
+import { confirmAction } from "../../../components/ui/confirm";
 import { useToasts } from "../../../components/ui/Toasts";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -170,10 +171,13 @@ export function UserRow({ user }: { user: ManagedUser }) {
       ? undefined
       : SUPER_ADMIN_ONLY_HINT;
 
-  const handleDelete = () => {
-    const ok = window.confirm(
-      `Hapus permanen akun ${user.name}? Sesi dan keranjangnya ikut terhapus permanen, sementara riwayat pesanannya tetap aman`,
-    );
+  const handleDelete = async () => {
+    const ok = await confirmAction({
+      title: `Hapus akun ${user.name}?`,
+      message:
+        "Sesi dan keranjangnya ikut terhapus permanen, sementara riwayat pesanannya tetap aman",
+      confirmLabel: "Ya, hapus akun",
+    });
     if (!ok) {
       return;
     }
@@ -184,12 +188,15 @@ export function UserRow({ user }: { user: ManagedUser }) {
     });
   };
 
-  const handleToggleRole = () => {
+  const handleToggleRole = async () => {
     const nextRole = isAdmin ? "customer" : "admin";
     if (isAdmin) {
-      const ok = window.confirm(
-        `Turunkan ${user.name} jadi pelanggan? Nanti ia tidak bisa lagi buka halaman pengelola`,
-      );
+      const ok = await confirmAction({
+        title: `Turunkan peran ${user.name}?`,
+        message:
+          "Akun ini akan menjadi pelanggan dan tidak bisa lagi membuka halaman pengelola",
+        confirmLabel: "Ya, jadikan pelanggan",
+      });
       if (!ok) {
         return;
       }
@@ -207,11 +214,13 @@ export function UserRow({ user }: { user: ManagedUser }) {
     );
   };
 
-  const handleToggleActive = () => {
+  const handleToggleActive = async () => {
     if (isActive) {
-      const ok = window.confirm(
-        `Nonaktifkan akun ${user.name}? Akun ini tidak bisa masuk sampai diaktifkan lagi`,
-      );
+      const ok = await confirmAction({
+        title: `Nonaktifkan akun ${user.name}?`,
+        message: "Akun ini tidak bisa masuk sampai diaktifkan lagi oleh admin",
+        confirmLabel: "Ya, nonaktifkan",
+      });
       if (!ok) {
         return;
       }

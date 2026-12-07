@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/confirm";
 import { Input } from "../../ui/input";
 import { QueryState } from "../../ui/QueryState";
 import { useToasts } from "../../ui/Toasts";
@@ -32,12 +33,13 @@ function CategoryRow({ category }: { category: Category }) {
   const [name, setName] = useState(category.name);
   const [sortText, setSortText] = useState(String(category.sortOrder));
 
-  const remove = () => {
-    if (
-      !window.confirm(
-        `Hapus kategori "${category.name}"? Tindakan ini tidak bisa dibatalkan`,
-      )
-    ) {
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: `Hapus kategori ${category.name}?`,
+      message: "Tindakan ini tidak bisa dibatalkan",
+      confirmLabel: "Ya, hapus kategori",
+    });
+    if (!ok) {
       return;
     }
     deleteMut.mutate(undefined, {

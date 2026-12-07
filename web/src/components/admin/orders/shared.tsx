@@ -4,7 +4,7 @@ export type OrderStatus = components["schemas"]["OrderSummaryDto"]["status"];
 export type OrderSummary = components["schemas"]["OrderSummaryDto"];
 
 export const STATUSES: { value: OrderStatus; label: string }[] = [
-  { value: "pending_payment", label: "Menunggu bayar" },
+  { value: "pending_payment", label: "Menunggu pembayaran" },
   { value: "paid", label: "Sudah dibayar" },
   { value: "processing", label: "Diproses" },
   { value: "completed", label: "Selesai" },
@@ -12,7 +12,7 @@ export const STATUSES: { value: OrderStatus; label: string }[] = [
 ];
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
-  pending_payment: "Menunggu bayar",
+  pending_payment: "Menunggu pembayaran",
   paid: "Sudah dibayar",
   processing: "Diproses",
   completed: "Selesai",

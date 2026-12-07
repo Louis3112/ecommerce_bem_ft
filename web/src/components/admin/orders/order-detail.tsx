@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/confirm";
 import { Input } from "../../ui/input";
 import { QueryState } from "../../ui/QueryState";
 import { useToasts } from "../../ui/Toasts";
@@ -156,7 +157,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
     );
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     const trimmed = reason.trim();
     if (trimmed.length < 3) {
       push({
@@ -165,14 +166,14 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
       });
       return;
     }
-    if (
-      data &&
-      (data.status === "paid" || data.status === "processing") &&
-      !window.confirm(
-        `Batalkan pesanan ${order.orderNumber}? Stok ready stock akan dikembalikan, kode ambil dinonaktifkan, dan dana perlu dikembalikan manual ke pembeli`,
-      )
-    ) {
-      return;
+    if (data && (data.status === "paid" || data.status === "processing")) {
+      const ok = await confirmAction({
+        title: `Batalkan ${order.orderNumber}?`,
+        message:
+          "Stok ready stock akan dikembalikan, kode ambil dinonaktifkan, dan dana perlu dikembalikan manual ke pembeli",
+        confirmLabel: "Ya, batalkan pesanan",
+      });
+      if (!ok) return;
     }
     cancel.mutate(
       { reason: trimmed },
@@ -429,7 +430,7 @@ export function OrderDetail({ order }: { order: OrderSummary }) {
                   type="button"
                   variant="outline"
                   disabled={busy}
-                  onClick={handleCancel}
+                  onClick={() => void handleCancel()}
                   className="rounded-none text-xs font-bold tracking-widest text-danger uppercase hover:text-danger"
                 >
                   {cancel.isPending ? "Menyimpan…" : "Batalkan"}

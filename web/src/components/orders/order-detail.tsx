@@ -11,6 +11,7 @@ import { ApiError } from "../../lib/api/client";
 import { imageUrl } from "../../lib/api/images";
 import { friendlyError } from "../../lib/errors";
 import { Button } from "../ui/button";
+import { confirmAction } from "../ui/confirm";
 import { ImageLightbox } from "../ui/ImageLightbox";
 import { useToasts } from "../ui/Toasts";
 import { formatDateTime, formatIDR } from "../../lib/format";
@@ -467,9 +468,29 @@ export function OrderDetail({ id }: { id: string }) {
               size="sm"
               disabled={cancel.isPending || cancel.isSuccess}
               onClick={() => {
-                if (window.confirm("Batalkan pesanan ini?")) {
-                  cancel.mutate({});
-                }
+                void confirmAction({
+                  title: "Batalkan pesanan?",
+                  message:
+                    "Pesanan yang dibatalkan tidak bisa dikembalikan lagi",
+                  confirmLabel: "Ya, batalkan",
+                }).then((ok) => {
+                  if (!ok) return;
+                  cancel.mutate(
+                    {},
+                    {
+                      onSuccess: () =>
+                        push({
+                          kind: "success",
+                          message: "Pesanan berhasil dibatalkan",
+                        }),
+                      onError: (err) =>
+                        push({
+                          kind: "error",
+                          message: cancelOrderMessage(err),
+                        }),
+                    },
+                  );
+                });
               }}
               className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
             >

@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 import { restoreSession } from "../lib/auth/refresh";
 import { useSession } from "../lib/session/store";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Toasts } from "../components/ui/Toasts";
 import { Preloader } from "../components/landing/Preloader";
 import { Header } from "../components/layout/header";
@@ -51,6 +52,7 @@ export const Route = createRootRoute({
           )}
         </main>
         <Footer />
+        <ConfirmDialog />
         <Toasts />
       </div>
     );

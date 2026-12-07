@@ -27,6 +27,7 @@ import { OrderReportService } from './order-report.service.js';
 import {
   AdminCancelOrderDto,
   AdminOrderQueryDto,
+  BulkProcessOrdersResultDto,
   OrderDto,
   OrderExportQueryDto,
   OrderReportQueryDto,
@@ -126,6 +127,21 @@ export class AdminOrdersController {
     @Body() body: UpdateOrderStatusDto,
   ): Promise<OrderDto> {
     return this.orders.advanceStatus(params.id, body);
+  }
+
+  @Post('orders/process-all-paid')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Move every paid order to processing in one atomic batch',
+    description:
+      'Transitions all orders currently in `paid` status to `processing` in a single UPDATE statement. Never touches `pending_payment`, `processing`, `completed`, or `cancelled` orders.',
+  })
+  @ApiDataResponse(BulkProcessOrdersResultDto, {
+    description: 'Paid orders moved to processing',
+  })
+  @ApiStandardErrors()
+  processAllPaid(): Promise<BulkProcessOrdersResultDto> {
+    return this.orders.processAllPaid();
   }
 
   @Post('orders/verify-pickup')

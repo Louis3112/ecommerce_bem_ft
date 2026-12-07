@@ -6,6 +6,7 @@ export {
   useUpdateOrderStatus,
   useCancelOrderAdmin,
   useVerifyPickup,
+  useProcessAllPaidOrders,
 } from "./admin/orders";
 export {
   useAdminUsers,

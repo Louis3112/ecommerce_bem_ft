@@ -29,6 +29,7 @@ import {
 import { parseReportWindow } from './order-report.service.js';
 import type {
   AdminOrderQueryDto,
+  BulkProcessOrdersResultDto,
   OrderDto,
   OrderExportQueryDto,
   OrderSummaryDto,
@@ -475,6 +476,44 @@ export class OrdersAdminService {
     this.logger.log(`Advanced ${advanced.orderNumber} to ${advanced.status}`);
 
     return advanced;
+  }
+
+  /**
+   * Moves every currently `paid` order to `processing` in a single atomic SQL
+   * statement. Pending, already-processing, completed, and cancelled orders are
+   * untouched. Notifications run without N+1 order reloads.
+   */
+  async processAllPaid(): Promise<BulkProcessOrdersResultDto> {
+    const updated = await this.db
+      .update(orders)
+      .set({ status: 'processing', updatedAt: new Date() })
+      .where(eq(orders.status, 'paid'))
+      .returning({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        buyerEmail: orders.buyerEmail,
+      });
+
+    if (updated.length > 0) {
+      await Promise.all(
+        updated.map((row) =>
+          notifySafely(
+            this.logger,
+            () =>
+              this.notifications.statusChanged({
+                orderNumber: row.orderNumber,
+                buyerEmail: row.buyerEmail,
+                status: 'processing',
+              }),
+            `Status mail for ${row.id}`,
+          ),
+        ),
+      );
+
+      this.logger.log(`Bulk processed ${updated.length} paid orders`);
+    }
+
+    return { processedCount: updated.length };
   }
 
   /**
