@@ -1,7 +1,6 @@
 # Requirements Checklist — SIMBA
 
-Turunan lengkap dari `prd.md` v1.4 (Final). Setiap baris adalah satu requirement
-dari PRD, dengan status penerapan pada kode per 2026-12-06.
+Checklist proyek berdasarkan `prd.md` v1.4 dan implementasi. Lingkup pembayaran diperbarui pada 8 Desember 2026. Nomor kebutuhan PRD dipertahankan agar rujukan historis tetap dapat ditelusuri.
 
 **Legenda**
 
@@ -10,9 +9,7 @@ dari PRD, dengan status penerapan pada kode per 2026-12-06.
 - `[ ] ⏸` — ditunda oleh PRD sendiri (fase berikutnya).
 - `[ ] ⚠` — sebagian diterapkan; keterangan menyebutkan bagian yang belum ada.
 
-Ringkasan (§1–§6): 152 baris requirement — 132 diterapkan, 10 ditunda PRD, 2 sebagian
-(UR-19, FR-06), dan 8 belum (NFR yang butuh pengukuran/UAT, NFR-11 HTTPS,
-serta AC-17 yang bergantung pada NFR).
+Ringkasan (§1–§6): 148 baris requirement — 128 diterapkan, 10 ditunda, 2 sebagian, dan 8 belum.
 
 ---
 
@@ -26,7 +23,7 @@ serta AC-17 yang bergantung pada NFR).
 - [x] **UR-04** Melihat detail dan kombinasi varian. `GET /products/:slug`, halaman `/products/$slug` (warna, ukuran, model).
 - [x] **UR-05** Menambahkan beberapa produk ke keranjang. `POST /cart/items`, halaman `/cart`.
 - [x] **UR-06** Checkout untuk memperoleh invoice. `POST /orders` → `INV-YYYYMM-####`.
-- [x] **UR-07** Membayar via Pakasir (QRIS/VA) atau transfer manual/QRIS. `payment_link` Pakasir + pratinjau & tombol kirim bukti pembayaran dengan indikator status verifikasi admin.
+- [x] **UR-07** Membayar melalui transfer bank atau QRIS manual sesuai instruksi toko, lalu mengirim bukti untuk diperiksa Admin.
 - [x] **UR-08** Melihat status pembayaran, pesanan, dan riwayat seluruh pesanan. `GET /orders` (filter status), halaman `/orders`.
 - [x] **UR-09** Mendapat kode pengambilan setelah pembayaran berhasil (pickup). Kode 6 karakter diterbitkan saat konfirmasi pembayaran.
 
@@ -114,12 +111,9 @@ Ketentuan model inventaris §6.3:
 
 ### 2.6 Pembayaran
 
-- [x] **FR-31** Integrasi Pakasir via *payment link*.
-- [x] **FR-32** QRIS/Virtual Account (via halaman Pakasir) dan transfer manual.
+- [x] **FR-32** Menampilkan instruksi rekening dan/atau QRIS manual yang dikonfigurasi toko untuk pesanan yang menunggu pembayaran.
 - [x] **FR-33** Invoice untuk setiap pesanan (`INV-YYYYMM-####`, sequence DB).
-- [x] **FR-34** Mencatat status pembayaran dari notifikasi Pakasir atau konfirmasi admin.
-- [x] **FR-35** Memverifikasi identitas pesanan, nominal, dan status pada callback (X-Secret + `order_id` + `amount`).
-- [x] **FR-36** Callback berulang ditangani idempoten (idempotency key + status guard).
+- [x] **FR-34** Mencatat waktu pelunasan dan identitas Admin saat Admin mengonfirmasi pembayaran pesanan.
 - [x] **FR-37** Membatalkan pesanan otomatis bila tidak dibayar dalam batas waktu (default 24 jam, konfigurabel; sweep tiap 15 menit).
 - [x] **FR-38** Melepaskan pesanan kedaluwarsa tanpa stok yang di-hold (model tanpa reservasi).
 - [x] **FR-39** Kode pengambilan hanya diterbitkan setelah pembayaran terverifikasi.
@@ -156,12 +150,12 @@ Ketentuan model inventaris §6.3:
 - [x] **BR-04** Produk yang dapat dipesan harus aktif dan memenuhi aturan ketersediaan.
 - [x] **BR-05** Stok dicatat per kombinasi varian.
 - [x] **BR-06** Stok tidak di-hold saat checkout; hanya diperiksa.
-- [x] **BR-07** Stok berkurang atomik saat pembayaran dikonfirmasi (callback Pakasir atau konfirmasi admin).
+- [x] **BR-07** Stok ready stock berkurang secara atomik ketika Admin mengonfirmasi pembayaran. Pre-order tidak mengurangi stok gudang.
 - [x] **BR-08** Konfirmasi ditolak bila stok tidak mencukupi.
 - [x] **BR-09** Batas waktu pembayaran default 24 jam, konfigurabel.
 - [x] **BR-10** Pesanan yang tidak dibayar sampai batas waktu dibatalkan otomatis.
-- [x] **BR-11** Status pembayaran ditentukan verifikasi Pakasir atau konfirmasi admin, bukan klaim pembeli.
-- [x] **BR-12** Callback berulang tidak memproses pembayaran/pengurangan stok lebih dari sekali.
+- [x] **BR-11** Pembeli mengunggah bukti. Admin memeriksa bukti dan mengonfirmasi pembayaran.
+- [x] **BR-12** Konfirmasi ulang ditolak ketika status sudah berubah dari pending_payment sehingga stok dan kode ambil tidak diproses dua kali.
 - [x] **BR-13** Kode pengambilan hanya setelah pembayaran terverifikasi.
 - [x] **BR-14** Kode pengambilan unik global, satu kali penyelesaian serah terima.
 - [x] **BR-15** Pengambilan merchandise khusus langsung di counter (pickup-only; endpoint dan UI delivery/zona pengiriman dihapus).
@@ -187,7 +181,6 @@ Ketentuan model inventaris §6.3:
 - [x] **NFR-09** Seluruh pengujian yang diwajibkan lulus sebelum rilis. Gate `check` + unit + e2e hijau.
 - [x] **NFR-10** API key, JWT secret, dan kredensial DB tidak di source code (env + validasi saat boot).
 - [ ] **NFR-11** Komunikasi via HTTPS. Tanggung jawab deployment; konfigurasi Nginx/TLS belum ada di repo.
-- [x] **NFR-12** Pembayaran memverifikasi identitas, nominal, status, dan idempoten untuk callback berulang.
 
 ---
 
@@ -219,11 +212,11 @@ Ketentuan model inventaris §6.3:
 - [x] 2. Pembeli dapat login dan mengakses katalog.
 - [x] 3. Pembeli dapat melihat produk, varian, harga, dan ketersediaan.
 - [x] 4. Pembeli dapat memasukkan beberapa item dan checkout dalam satu transaksi.
-- [x] 5. Sistem membuat invoice/tagihan via Pakasir atau instruksi transfer manual.
-- [x] 6. Tersedia QRIS/Virtual Account (via Pakasir) dan transfer manual.
+- [x] 5. Setelah checkout, pembeli memperoleh invoice dan dapat membaca instruksi pembayaran manual yang dikonfigurasi.
+- [x] 6. Pembeli dapat melihat rekening atau gambar QRIS manual yang dikonfigurasi dan mengirim bukti pembayaran.
 - [x] 7. Batas pembayaran ditetapkan (default 24 jam, konfigurabel).
 - [x] 8. Pesanan kedaluwarsa dibatalkan otomatis.
-- [x] 9. Pembayaran berhasil dan callback berulang ditangani tanpa duplikasi pemrosesan.
+- [x] 9. Konfirmasi admin pada pesanan yang sudah lunas ditolak tanpa mengurangi stok atau menerbitkan kode ambil lagi.
 - [x] 10. Stok berkurang konsisten dan atomik saat pembayaran dikonfirmasi, termasuk saat bersamaan.
 - [x] 11. Pembayaran berhasil menghasilkan satu kode pengambilan unik global (pickup).
 - [x] 12. Admin dapat memeriksa kode dan menyelesaikan serah terima.
@@ -245,4 +238,4 @@ Ketentuan model inventaris §6.3:
 
 ## 8. Future Work
 
-- [ ] Evaluasi Duitku POP sebagai pengganti Pakasir untuk link pembayaran per pesanan. Untuk uji coba di Sandbox, isi **Website Proyek** dengan URL HTTPS publik halaman depan SIMBA. **URL Callback Proyek** menggunakan URL HTTPS publik endpoint backend khusus Duitku untuk menerima notifikasi pembayaran. Endpoint ini belum tersedia; jangan gunakan `localhost` atau endpoint webhook Pakasir.
+- [ ] Evaluasi Duitku POP untuk link pembayaran per pesanan. Untuk uji coba di Sandbox, isi **Website Proyek** dengan URL HTTPS publik halaman depan SIMBA. **URL Callback Proyek** menggunakan URL HTTPS publik endpoint backend khusus Duitku untuk menerima notifikasi pembayaran. Endpoint ini belum tersedia.
